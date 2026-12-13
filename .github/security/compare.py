@@ -31,6 +31,9 @@ def differences(first, second, nested=False):
         if name == 'META-INF/MANIFEST.MF':
             for line in difflib.unified_diff(x.decode().splitlines(), y.decode().splitlines(), n=0):
                 print('manifest', repr(line[:170]))
+        if x.startswith(b'dex\n') and y.startswith(b'dex\n'):
+            from dex_diff import describe
+            describe(x,y)
         if not nested and name.endswith('.mpe') and all(is_zipfile(BytesIO(d)) for d in (x, y)):
             unresolved.extend(differences(BytesIO(x), BytesIO(y), True))
             continue

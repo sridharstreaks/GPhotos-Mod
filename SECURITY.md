@@ -1,0 +1,38 @@
+# Security and recovery
+
+The weekly build modifies a proprietary app. The patch and GmsCore are additional code with access to data you allow. A passing launch test cannot demonstrate account safety, storage eligibility or reliable recovery of photos. Keep an independent copy of important originals.
+
+## Before installing
+
+1. Download the APK, SHA256SUMS and SIGNER.txt from the same [release](https://github.com/sridharstreaks/GPhotos-Mod/releases). Keep Play Protect enabled.
+2. Run `sha256sum -c SHA256SUMS` and `apksigner verify --print-certs streaks-gphotos-*.apk` in a folder containing just one release. Compare the certificate SHA-256 with the independently recorded value below.
+3. For newly attested APKs run `gh attestation verify streaks-gphotos-*.apk --repo sridharstreaks/GPhotos-Mod --signer-workflow sridharstreaks/GPhotos-Mod/.github/workflows/build_and_patch.yml`. Attestations link a specific digest to a workflow. Older releases predate this check. A weekly rebuild of the same upstream version can have a different digest.
+
+| Pinned identity | SHA-256 |
+| --- | --- |
+| Release signing certificate | `e59c7e9172ac0d4eeac9275f325c244d5384d68918d165a049f43467ceafb267` |
+| First signed APK, v8.3.0.1032258758 | `4ac49b188fa90dd60fde287565dee4d1e16d6dcd837adf997ec5dd8afb3e434a` |
+
+A different certificate stops release signing. Investigate unexpected changes before editing the pin. Do not send private keys, OAuth tokens, full device logs or photo libraries in an issue.
+
+## Administrator setup
+
+The workflow targets the `apk-signing` environment. Naming an environment in YAML does not restrict a repository secret. Until the migration below, anyone able to change a workflow may be able to misuse the repository signing key.
+
+1. Review [protect.sh](.github/security/protect.sh). On a trusted computer authenticated to GitHub CLI as the repository administrator, run `bash .github/security/protect.sh`. It targets this repository only. It creates a pull-request rule for main with zero required approvals, blocks force pushes and deletion, and configures an empty signing environment to accept the main branch only. It does not replace existing rules or configure accounts. Confirm the result in [Rulesets](https://github.com/sridharstreaks/GPhotos-Mod/settings/rules) and [Environments](https://github.com/sridharstreaks/GPhotos-Mod/settings/environments). The same settings can be applied directly in those screens.
+2. In Environments → apk-signing, verify that only the main branch can deploy. Add the exact backed-up STREAKS_SIGNING_KEY as an environment secret. Do not generate a new key. A same-named environment secret takes precedence during the signing job.
+3. Run the standard weekly workflow on main. Verify the signed artifact certificate matches the pin. Only then remove the same-named **repository** secret from [Actions secrets](https://github.com/sridharstreaks/GPhotos-Mod/settings/secrets/actions). Retain the offline backup and run once more.
+4. Keep write access limited and enable two-factor authentication. Zero approvals suits a solo repository. For shared ownership, add independent review of workflow changes. An environment reviewer would introduce a weekly manual approval.
+
+## Checks and limits
+
+- [CodeQL](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/codeql.yml) scans Actions, Python and Java in the repository. No-build Java analysis does not cover Kotlin or the third-party binary. Check run summaries and the Security tab. Findings are reported separately from the APK release.
+- [Source comparison](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/source-check.yml) uses an isolated runner with read-only repository and package access. It builds the pinned upstream commit without release credentials and compares archive contents on a second runner. Review different files before changing pins. Keep the CLI, upstream patch, Android package and certificate pins under review together.
+- Android 15 and 16 launch a disposable test copy. Android 17 launches the signed artifact. No account is used. DNS summaries cover the emulator during startup, including Android and GmsCore. Raw captures remain on the temporary runner. Unrecognized names prompt review. Cached responses, encrypted DNS, IP-only traffic and activity after sign-in may be invisible.
+- The weekly APK remains pinned until reviewed. Existing tags are not overwritten. A successful test run with no signing key publishes nothing.
+
+## Release recovery
+
+New versions are uploaded without changing Latest. The publisher compares all three remote asset digests to the local verified files before promotion. If post-promotion checks fail and the affected release is still Latest, it attempts to restore the previous verified pointer. A GitHub outage or loss of permissions may require manual recovery.
+
+For a reported issue after release, use [Restore verified release](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/recover.yml) on main and enter `v8.3.0.1032258758`. The workflow verifies all three stored asset digests before restoring Latest. It does not remove other releases, rewrite commits, or downgrade a phone. After validating a new recovery point, review and update the pinned ID, asset digests, workflow confirmation and documentation together. Preserve local data before any uninstall.

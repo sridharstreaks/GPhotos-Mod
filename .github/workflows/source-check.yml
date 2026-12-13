@@ -5,7 +5,7 @@ on:
     - cron: '43 20 * * 6'
   push:
     branches: [main]
-    paths: ['.github/workflows/source-check.yml', '.github/security/compare.py']
+    paths: ['.github/workflows/source-check.yml', '.github/security/compare.py', '.github/security/dex_diff.py']
 permissions:
   contents: read
 jobs:
@@ -53,4 +53,4 @@ jobs:
         run: |
           curl -fsSL --proto '=https' --retry 3 https://github.com/kasimeka/morphe-patches/releases/download/v1.2.1/patches-1.2.1.mpp -o published.mpp
           echo '5ba3c2eb3dd19567f649e9bb63790712462a6a7fceab8017ffef9ffa9347a178  published.mpp' | sha256sum -c
-          python3 -I .github/security/compare.py published.mpp rebuilt/*.mpp | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 .github/security/compare.py published.mpp rebuilt/*.mpp | tee -a "$GITHUB_STEP_SUMMARY"
