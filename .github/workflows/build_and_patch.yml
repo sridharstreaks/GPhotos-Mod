@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '17 1 * * 0'
   push:
-    branches: [main]
+    branches: [main, check-feature-set]
     paths: ['.github/workflows/build_and_patch.yml', '.github/scripts/**', '.github/icons/**', 'requirements.txt']
   workflow_dispatch:
     inputs:
@@ -88,6 +88,7 @@ jobs:
           java -Xmx5g -jar cli.jar patch "${flags[@]}" -p patches.mpp --exclusive \
             -e "GmsCore support" -Opackage-name=app.morphe.android.apps.photos \
             -e "Unlimited backup" \
+            -e "Storage toolkit" -e "AMOLED dark theme" -e "Timeline folder filter" \
             -e "Custom branding" "-Oapp-name=streaks-gphotos" -Ochange-icon=true \
             --unsigned -o patched.apk base.apk
           python "$SCRIPTS/repack_apk.py" patched.apk branded.apk
