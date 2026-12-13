@@ -12,10 +12,14 @@ The weekly build modifies a proprietary app. The patch and GmsCore are additiona
 | --- | --- |
 | Release signing certificate | `e59c7e9172ac0d4eeac9275f325c244d5384d68918d165a049f43467ceafb267` |
 | First signed APK, v8.3.0.1032258758 | `4ac49b188fa90dd60fde287565dee4d1e16d6dcd837adf997ec5dd8afb3e434a` |
+| [Revision 2 APK](https://github.com/sridharstreaks/GPhotos-Mod/releases/tag/v8.3.0.1032258758-r2) | `75b99b1b743acd38c14a37935abb1e79ff9edf0a290d3be1aecc5f26fb870f9e` |
+| [8.4 release](https://github.com/sridharstreaks/GPhotos-Mod/releases/tag/v8.4.0.1038368332-r2) | `93c0c595467f137069cf6583ed200b040abc0953bfa36f20e07d4c322c475c1d` |
 
 A different certificate stops release signing. Investigate unexpected changes before editing the pin. Do not send private keys, OAuth tokens, full device logs or photo libraries in an issue.
 
-| [Revision 2 APK](https://github.com/sridharstreaks/GPhotos-Mod/releases/tag/v8.3.0.1032258758-r2) | `75b99b1b743acd38c14a37935abb1e79ff9edf0a290d3be1aecc5f26fb870f9e` |
+## Reporting security concerns
+
+Avoid sharing sensitive findings in a public issue. If [private reporting](https://github.com/sridharstreaks/GPhotos-Mod/security/advisories/new) is available, use it to report the affected release and impact. Otherwise, request a private contact channel without sharing exploit details, credentials or media.
 
 ## Revision 2 verification
 
@@ -29,12 +33,9 @@ Use the standard [ReVanced GmsCore release](https://github.com/ReVanced/GmsCore/
 
 ## Administrator setup
 
-The workflow targets the `apk-signing` environment. Naming an environment in YAML does not restrict a repository secret. Until the migration below, anyone able to change a workflow may be able to misuse the repository signing key.
+Follow the [owner setup guide](docs/owner-setup.md) for the exact GitHub controls, key migration and verification steps. The environment name in a workflow does not protect a repository-scoped key. Restrict deployment to main and verify the environment copy before removing the repository copy.
 
-1. Review [protect.sh](.github/security/protect.sh). On a trusted computer authenticated to GitHub CLI as the repository administrator, run `bash .github/security/protect.sh`. It targets this repository only. It creates a pull-request rule for main with zero required approvals, blocks force pushes and deletion, and configures an empty signing environment to accept the main branch only. It does not replace existing rules or configure accounts. Confirm the result in [Rulesets](https://github.com/sridharstreaks/GPhotos-Mod/settings/rules) and [Environments](https://github.com/sridharstreaks/GPhotos-Mod/settings/environments). The same settings can be applied directly in those screens.
-2. In Environments → apk-signing, verify that only the main branch can deploy. Add the exact backed-up STREAKS_SIGNING_KEY as an environment secret. Do not generate a new key. A same-named environment secret takes precedence during the signing job.
-3. Run the weekly workflow on main with **automatic** disabled to test the signing key even when there is no upgrade. Verify the signed artifact certificate matches the pin. Only then remove the same-named **repository** secret from [Actions secrets](https://github.com/sridharstreaks/GPhotos-Mod/settings/secrets/actions). Retain the offline backup and run once more.
-4. Keep write access limited and enable two-factor authentication. Zero approvals suits a solo repository. For shared ownership, add independent review of workflow changes. An environment reviewer would introduce a weekly manual approval.
+An optional [administrator script](.github/security/protect.sh) can configure the ruleset and an empty deployment policy from a trusted local GitHub CLI session. It does not migrate secrets.
 
 ## Checks and limits
 

@@ -1,0 +1,38 @@
+name: Installation or app problem
+description: Report a reproducible problem without personal data.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep private information out of public issues. Do not attach photos, unredacted logs, account details, tokens or signing material. For a security concern, see [SECURITY.md](https://github.com/sridharstreaks/GPhotos-Mod/blob/main/SECURITY.md).
+  - type: input
+    id: release
+    attributes:
+      label: Release tag or workflow run link
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android version, phone model and GmsCore version
+      description: Omit device identifiers and account names.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation type
+      options:
+        - First install
+        - Update over an earlier release
+        - Build or workflow
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce, expected result and actual result
+      description: Use disposable test media. Include only the error text needed to diagnose the problem.
+    validations:
+      required: true
