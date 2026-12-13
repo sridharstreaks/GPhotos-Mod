@@ -4,7 +4,7 @@ Unofficial personal Android build. The launcher name is **streaks-gphotos**. The
 
 ## Weekly builds
 
-[Actions](../../actions/workflows/build_and_patch.yml) runs Sundays at 06:47 IST (01:17 UTC), on build changes to main, or manually. A normal run rebuilds the pinned version and keeps a signed artifact for 14 days. Only a missing release tag triggers publication. Existing releases remain unchanged. The former original-package variant and custom updater overlay are inactive. Check [Releases](../../releases) for updates.
+[Actions](../../actions/workflows/build_and_patch.yml) runs Sundays at 06:47 IST (01:17 UTC), on build changes to main, or manually. Each run rebuilds the pinned version. Configuring a permanent signing key enables signed artifacts with 14-day retention. Only a missing release tag triggers publication. Existing releases remain unchanged. The former original-package variant and custom updater overlay are inactive. Check [Releases](../../releases) for updates.
 
 | Input | Selected version |
 | --- | --- |
@@ -15,6 +15,21 @@ Unofficial personal Android build. The launcher name is **streaks-gphotos**. The
 The supported version is fixed until pins are reviewed. For a newer Photos version choose **Run workflow** and enable **trial**. This forces compatibility for an unsigned test artifact only. If the catalog fails, supply a direct HTTPS APKMirror download URL. In normal mode the base file must still match the pinned hash. Update the version, download page and SHA-256 together after reviewing compatibility. Check the patch bundle and CLI release hashes against the workflow when updating them.
 
 ## Signing and installation
+
+### Keep the key on your own computer
+
+When no signing secrets are set, Actions uploads the unsigned build for seven days, tests signing with a disposable key on an isolated runner and discards the test signature. No release is published. For local signing, download the unsigned artifact from the successful main run, extract `aligned.apk` and compare its SHA-256 with the run summary. Use a trusted checkout of this repository, Bash, Python 3, a JDK and Android SDK Build Tools 37.0.0.
+
+```bash
+export TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+bash .github/scripts/sign-local.sh /path/to/aligned.apk /private/path/photos.p12 gphotosmod
+```
+
+Use your original keystore and alias for updates. For a first install only, you can create a new key with `keytool -genkeypair -storetype PKCS12 -keystore "$HOME/photos.p12" -alias gphotosmod -keyalg RSA -keysize 3072 -validity 10000`. Keep the key outside your checkout. Back it up securely. The helper prompts for the password and prints the verified signing certificate. Avoid sharing the key or password.
+
+### Optional automatic signed releases
+
+Protect the main branch and restrict repository write access before adding signing secrets. Anyone who can modify a workflow that receives those secrets could access the signing key. Consider a deployment environment with branch restrictions and required approval if you want manual review before signing.
 
 Use the existing release key in Settings → Secrets and variables → Actions. Keep a secure offline copy. Never commit a keystore or send credentials in issues.
 

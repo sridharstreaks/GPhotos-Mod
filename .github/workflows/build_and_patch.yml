@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '17 1 * * 0'
   push:
-    branches: [main, 'ci-streaks-*']
+    branches: [main]
     paths: ['.github/workflows/build_and_patch.yml', '.github/scripts/**', '.github/icons/**', 'requirements.txt']
   workflow_dispatch:
     inputs:
@@ -129,6 +129,20 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
         run: |
+          sha256sum aligned.apk >> "$GITHUB_STEP_SUMMARY"
+          if [[ -z "$KEYSTORE_BASE64" && -z "$KEYSTORE_PASS" ]]; then
+            echo "::warning::Unsigned build only. No signing secrets configured. No public release."
+            echo "Unsigned only. Use the local signing instructions in README." >> "$GITHUB_STEP_SUMMARY"
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            export TEST_PASS=$(openssl rand -hex 24)
+            keytool -genkeypair -alias check -keyalg RSA -keysize 2048 -validity 1 \
+              -dname "CN=CI temporary verification only" -keystore "$tmp/check.p12" -storetype PKCS12 -storepass:env TEST_PASS
+            "$TOOLS/apksigner" sign --ks "$tmp/check.p12" --ks-pass env:TEST_PASS --out "$tmp/check.apk" aligned.apk
+            [[ "$(python3 "$SCRIPTS/verify.py" "$tmp/check.apk" signed)" == "$VERSION" ]]
+            "$TOOLS/zipalign" -c -P 16 4 "$tmp/check.apk"
+            exit 0
+          fi
           if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASS" ]]; then
             echo "::error::Set KEYSTORE_BASE64 and KEYSTORE_PASS. Unsigned artifact retained."
             exit 1
@@ -149,6 +163,7 @@ jobs:
           sha256sum "$out" > SHA256SUMS
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.sign.outputs.signed == 'true'
         with:
           name: signed
           path: |
