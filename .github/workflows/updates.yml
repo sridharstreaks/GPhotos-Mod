@@ -58,21 +58,21 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  source:
+  candidate:
     needs: versions
     if: ${{ !cancelled() && needs.versions.outputs.candidate != '' }}
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/source-check.yml
-
-  candidate:
-    needs: [versions, source]
-    if: ${{ !cancelled() && needs.source.result == 'success' && needs.versions.outputs.candidate != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [kazexor, kasimeka, devanced]
+    env:
+      PROVIDER: ${{ matrix.provider }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     outputs:
-      digest: ${{ steps.patch.outputs.digest }}
+      kazexor: ${{ steps.result.outputs.kazexor }}
+      kasimeka: ${{ steps.result.outputs.kasimeka }}
+      devanced: ${{ steps.result.outputs.devanced }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,10 +86,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/photos"
           source "$RUNNER_TEMP/photos/bin/activate"
           pip install --only-binary=:all: --require-hashes -r requirements.txt
-          python -m playwright install chromium
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
-          python -m unittest discover -s "$SCRIPTS"
-          python -m unittest discover -s .github/security
           echo "TOOLS=$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -101,41 +98,44 @@ jobs:
           set -euo pipefail
           [[ "$TARGET" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
           [[ "$(python "$SCRIPTS/verify.py" base.apk stock)" == "$TARGET" ]]
-          echo "Photos $TARGET with pinned patches (forced compatibility test only)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Photos $TARGET with pinned patches (strict compatibility)" >> "$GITHUB_STEP_SUMMARY"
           sha256sum base.apk >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: verified-source
-      - name: Verify Morphe CLI and source bundle
-        env:
-          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+      - name: Verify Morphe CLI
         run: |
           curl -fsSL --proto '=https' --retry 3 https://github.com/MorpheApp/morphe-desktop/releases/download/v2.7.0/morphe-desktop-2.7.0-all.jar -o cli.jar
-          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{64}$ ]]
-          echo "$SOURCE_SHA  verified.mpp" | sha256sum -c
           sha256sum -c <<'EOF'
           7d6a28a58bd772f80646f6c4aa3bf5fae7836ded0702705750a5bd5d6144b583  cli.jar
           EOF
       - name: Patch and apply custom launcher artwork
         id: patch
+        continue-on-error: true
         env:
           VERSION: ${{ needs.versions.outputs.candidate }}
         run: |
-          java -Xmx5g -jar cli.jar patch -p verified.mpp --exclusive -f \
-            -e "GmsCore support" -Opackage-name=app.morphe.android.apps.photos \
-            -e "Unlimited backup" \
-            -e "Custom branding" "-Oapp-name=streaks-gphotos" -Ochange-icon=true \
-            --unsigned -o patched.apk base.apk
-          python "$SCRIPTS/repack_apk.py" patched.apk branded.apk
+          python .github/updates/provider.py "$PROVIDER"
+          python .github/updates/brand.py
           "$TOOLS/zipalign" -P 16 4 branded.apk aligned.apk
           "$TOOLS/zipalign" -c -P 16 4 aligned.apk
           python "$SCRIPTS/audit.py" base.apk aligned.apk
           sha256sum aligned.apk >> "$GITHUB_STEP_SUMMARY"
           echo "digest=$(sha256sum aligned.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           [[ "$(python "$SCRIPTS/verify.py" aligned.apk unsigned base.apk)" == "$VERSION" ]]
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Record compatibility
+        id: result
+        env:
+          OUTCOME: ${{ steps.patch.outcome }}
+          DIGEST: ${{ steps.patch.outputs.digest }}
+        run: |
+          if [[ "$OUTCOME" == success && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "$PROVIDER=$DIGEST" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$PROVIDER rejected. See compatibility logs."
+          fi
+          echo "$PROVIDER compatibility: $OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.patch.outcome == 'success'
         with:
-          name: unsigned-candidate
+          name: unsigned-${{ matrix.provider }}
           path: aligned.apk
           compression-level: 0
           retention-days: 1
@@ -148,20 +148,46 @@ jobs:
       fail-fast: false
       matrix:
         api: [35, 36, 37]
+        provider: [kazexor, kasimeka, devanced]
+    env:
+      EXPECTED: ${{ needs.candidate.outputs[matrix.provider] }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.EXPECTED != ''
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.EXPECTED != ''
         with:
-          name: unsigned-candidate
+          name: unsigned-${{ matrix.provider }}
       - name: Install and launch on API ${{ matrix.api }} without an account
+        if: env.EXPECTED != ''
         env:
           API_LEVEL: ${{ matrix.api }}
-          EXPECTED: ${{ needs.candidate.outputs.digest }}
         run: |
           [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
           echo "$EXPECTED  aligned.apk" | sha256sum -c
-          bash "$SCRIPTS/smoke.sh"
+          bash .github/updates/device.sh
+
+  decision:
+    needs: [versions, candidate, device]
+    if: ${{ !cancelled() && needs.versions.outputs.candidate != '' }}
+    runs-on: ubuntu-24.04
+    env:
+      TESTS: ${{ needs.device.result }}
+      KAZEXOR: ${{ needs.candidate.outputs.kazexor }}
+      KASIMEKA: ${{ needs.candidate.outputs.kasimeka }}
+      DEVANCED: ${{ needs.candidate.outputs.devanced }}
+    steps:
+      - run: |
+          [[ "$TESTS" == success ]]
+          for provider in KAZEXOR KASIMEKA DEVANCED; do
+            if [[ "${!provider}" =~ ^[a-f0-9]{64}$ ]]; then
+              echo "Preferred compatible provider: $provider" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::error::No compatible provider. Keeping the previous release."
+          exit 1

@@ -1,0 +1,17 @@
+{
+  "kazexor": {
+    "repo": "k4z3x0r/kazexor-patches",
+    "version": "1.136.0",
+    "sha256": "c707c36d02a5487b84d1cc5b7ea5be5691c99e3647cd34d2240e376f64bd1693"
+  },
+  "kasimeka": {
+    "repo": "kasimeka/morphe-patches",
+    "version": "1.2.1",
+    "sha256": "5ba3c2eb3dd19567f649e9bb63790712462a6a7fceab8017ffef9ffa9347a178"
+  },
+  "devanced": {
+    "repo": "RookieEnough/De-Vanced",
+    "version": "1.6.6",
+    "sha256": "7e52b053db2cefcf0da3c0cce20460dae76f59d0eb535bbad1710b1005847a2e"
+  }
+}
