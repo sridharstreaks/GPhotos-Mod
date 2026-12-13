@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       version: ${{ steps.base.outputs.version }}
+      digest: ${{ steps.patch.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,11 +46,11 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/photos"
           source "$RUNNER_TEMP/photos/bin/activate"
-          pip install --only-binary=:all: -r requirements.txt
+          pip install --only-binary=:all: --require-hashes -r requirements.txt
           python -m playwright install chromium
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
           python -m unittest discover -s "$SCRIPTS"
-          echo "TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)" >> "$GITHUB_ENV"
+          echo "TOOLS=$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_ENV"
       - name: Download and authenticate Google Photos
         id: base
         env:
@@ -59,15 +60,15 @@ jobs:
           target="$SUPPORTED"
           if [[ "$TRIAL" == true ]]; then target=""; fi
           python "$SCRIPTS/download_apk.py" --version "$target" --direct-url "$DIRECT"
-          version=$(python "$SCRIPTS/verify.py" base.apk stock)
-          [[ -z "$target" || "$version" == "$target" ]] || { echo "Expected $target, got $version"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Google Photos $version" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "$target" ]]; then
             echo '6203a00dc8ddb37a4002207fa14fbcf259fd044c6ca6f3af7d86e2241446f031  base.apk' | sha256sum -c
           else
             sha256sum base.apk
           fi
+          version=$(python "$SCRIPTS/verify.py" base.apk stock)
+          [[ -z "$target" || "$version" == "$target" ]] || { echo "Expected $target, got $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Google Photos $version" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify pinned Morphe CLI and kasimeka patches
         run: |
           curl -fsSL --proto '=https' --retry 3 https://github.com/MorpheApp/morphe-desktop/releases/download/v2.7.0/morphe-desktop-2.7.0-all.jar -o cli.jar
@@ -77,18 +78,24 @@ jobs:
           5ba3c2eb3dd19567f649e9bb63790712462a6a7fceab8017ffef9ffa9347a178  patches.mpp
           EOF
       - name: Patch and apply custom launcher artwork
+        id: patch
         env:
           TRIAL: ${{ inputs.trial }}
           VERSION: ${{ steps.base.outputs.version }}
         run: |
           flags=()
           if [[ "$TRIAL" == true ]]; then flags+=(-f); fi
-          java -Xmx5g -jar cli.jar patch "${flags[@]}" -p patches.mpp \
+          java -Xmx5g -jar cli.jar patch "${flags[@]}" -p patches.mpp --exclusive \
             -e "GmsCore support" -Opackage-name=app.morphe.android.apps.photos \
+            -e "Unlimited backup" \
             -e "Custom branding" "-Oapp-name=streaks-gphotos" -Ochange-icon=true \
             --unsigned -o patched.apk base.apk
           python "$SCRIPTS/repack_apk.py" patched.apk branded.apk
           "$TOOLS/zipalign" -P 16 4 branded.apk aligned.apk
+          "$TOOLS/zipalign" -c -P 16 4 aligned.apk
+          python "$SCRIPTS/audit.py" base.apk aligned.apk
+          sha256sum aligned.apk >> "$GITHUB_STEP_SUMMARY"
+          echo "digest=$(sha256sum aligned.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           [[ "$(python "$SCRIPTS/verify.py" aligned.apk unsigned base.apk)" == "$VERSION" ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -98,8 +105,27 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  sign:
+  device:
     needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+      - name: Check installation and launch on Android 15 without an account
+        env:
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: |
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          echo "$EXPECTED  aligned.apk" | sha256sum -c
+          bash "$SCRIPTS/smoke.sh"
+
+  sign:
+    needs: [build, device]
     if: github.ref == 'refs/heads/main' && !inputs.trial
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -115,8 +141,12 @@ jobs:
         with:
           name: unsigned
       - name: Check package, version and icons on a clean runner
+        env:
+          EXPECTED: ${{ needs.build.outputs.digest }}
         run: |
-          export TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          echo "$EXPECTED  aligned.apk" | sha256sum -c
+          export TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           echo "TOOLS=$TOOLS" >> "$GITHUB_ENV"
           [[ "$VERSION" == "$SUPPORTED" ]]
           [[ "$(python3 "$SCRIPTS/verify.py" aligned.apk unsigned)" == "$SUPPORTED" ]]
@@ -129,7 +159,6 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
         run: |
-          sha256sum aligned.apk >> "$GITHUB_STEP_SUMMARY"
           if [[ -z "$KEYSTORE_BASE64" && -z "$KEYSTORE_PASS" ]]; then
             echo "::warning::Unsigned build only. No signing secrets configured. No public release."
             echo "Unsigned only. Use the local signing instructions in README." >> "$GITHUB_STEP_SUMMARY"
@@ -161,6 +190,7 @@ jobs:
           [[ "$(python3 "$SCRIPTS/verify.py" "$out" signed)" == "$VERSION" ]]
           "$TOOLS/zipalign" -c -P 16 4 "$out"
           sha256sum "$out" > SHA256SUMS
+          "$TOOLS/apksigner" verify --print-certs "$out" > SIGNER.txt
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.sign.outputs.signed == 'true'
@@ -169,6 +199,7 @@ jobs:
           path: |
             streaks-gphotos-*.apk
             SHA256SUMS
+            SIGNER.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -203,5 +234,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" "streaks-gphotos-$TAG.apk" SHA256SUMS --target "$GITHUB_SHA" \
+          gh release create "$TAG" "streaks-gphotos-$TAG.apk" SHA256SUMS SIGNER.txt --target "$GITHUB_SHA" \
             --title "streaks-gphotos $TAG" --notes "Unofficial standalone package app.morphe.android.apps.photos. Requires compatible GmsCore. Built with kasimeka patches 1.2.1 and Morphe Desktop 2.7.0. See README for limitations."

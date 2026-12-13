@@ -91,7 +91,7 @@ def check_permissions(sdk, path, base=None):
     if base:
         added = {p for p in names - permissions(sdk, base) if p.startswith('android.permission.')}
         print('Added platform permissions:', sorted(added), file=sys.stderr)
-        if added - {'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC'}:
+        if added:
             raise ValueError('Unexpected platform permissions')
     print('Verified platform permissions:', sorted(p for p in names if p.startswith('android.permission.')), file=sys.stderr)
 
