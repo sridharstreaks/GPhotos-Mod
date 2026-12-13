@@ -4,6 +4,7 @@ import re
 import sys
 import zipfile
 
+from verify import launcher_files
 from PIL import Image, ImageOps, PngImagePlugin
 
 
@@ -25,15 +26,14 @@ def render(source, original, adaptive):
 def repack_apk(src, dest):
     logo = Image.open('.github/icons/icon.png').convert('RGBA')
     with zipfile.ZipFile(src) as apk, zipfile.ZipFile(dest, 'w') as result:
+        targets = launcher_files(src, apk.namelist())
         for entry in apk.infolist():
             name = entry.filename
             if re.fullmatch(r'META-INF/(MANIFEST.MF|[^/]+\.(SF|RSA|DSA|EC))', name, re.I):
                 continue
             data = apk.read(entry)
-            if name.endswith(('/adaptiveproduct_photos_2025_foreground_color_108.png',
-                              '/product_logo_photos_2025_launcher_color_48.png',
-                              '/product_logo_photos_2025_round_launcher_color_48.png')):
-                data = render(logo, data, 'adaptiveproduct' in name)
+            if name in targets:
+                data = render(logo, data, 'adaptiveproduct' in targets[name])
             entry.extra = b''
             if name == 'resources.arsc' or name.endswith('.so'):
                 entry.compress_type = zipfile.ZIP_STORED

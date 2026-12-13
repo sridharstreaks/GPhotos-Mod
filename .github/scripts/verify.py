@@ -22,20 +22,61 @@ def identity(badging, stock):
     return package[2]
 
 
-def signer(report):
-    certs = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$', report, re.M)
-    if len(certs) != 1:
-        raise ValueError("Expected exactly one APK signer")
-    return certs[0].lower()
+GOOGLE_ROTATED = '5aad2bee6db95d17e05a08d7d1e64c10a1511879154483916b6ae6c7fd9cb0c6'
+
+
+def signer(report, stock=False):
+    # SDK 37 reports one certificate per signature scheme and SDK range.
+    # Source stamps identify the distributor, not the installed application's key.
+    certs = []
+    for line in report.splitlines():
+        if 'certificate SHA-256 digest:' not in line or line.strip().startswith('Source Stamp'):
+            continue
+        match = re.fullmatch(r'(?:V[0-9.]+ )?Signer[^\n]*? certificate SHA-256 digest: ([0-9a-fA-F]{64})', line.strip())
+        if not match:
+            raise ValueError('Unexpected signer report')
+        certs.append(match[1].lower())
+    if stock:
+        if GOOGLE_CERT not in certs or set(certs) - {GOOGLE_CERT, GOOGLE_ROTATED}:
+            raise ValueError('Unexpected Google Photos certificate')
+    elif len(set(certs)) != 1:
+        raise ValueError('Expected one release key')
+    return ', '.join(sorted(set(certs)))
+
+
+ICONS = ('adaptiveproduct_photos_2025_foreground_color_108',
+         'product_logo_photos_2025_launcher_color_48',
+         'product_logo_photos_2025_round_launcher_color_48')
+
+
+def launcher_files(path, names):
+    # Release APKs often have shortened ZIP paths. Follow their resource table.
+    targets = {name: icon for name in names for icon in ICONS if name.endswith('/' + icon + '.png')}
+    if all(list(targets.values()).count(icon) >= 5 for icon in ICONS):
+        return targets
+    cmd = [Path(os.environ['TOOLS'])/'aapt2', 'dump', 'resources', str(path)]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, errors='replace') as proc:
+        icon = None
+        for line in proc.stdout:
+            if 'resource 0x' in line:
+                icon = next((key for key in ICONS if '/' + key in line), None)
+                if icon:
+                    print(line.strip(), file=sys.stderr)
+            elif icon and '(file)' in line:
+                print(line.strip(), file=sys.stderr)
+                name = line.split('(file)', 1)[1].split()[0]
+                if name in names and name.endswith('.png'):
+                    targets[name] = icon
+        if proc.wait():
+            raise ValueError('Cannot read compiled launcher resources')
+    return targets
 
 
 def verify(path, mode):
     sdk = Path(os.environ['TOOLS'])
     stock = mode == 'stock'
     if mode != "unsigned":
-        cert = signer(subprocess.check_output([sdk/'apksigner', 'verify', '--print-certs', path], text=True))
-        if stock and cert != GOOGLE_CERT:
-            raise ValueError("Unexpected Google Photos certificate")
+        cert = signer(subprocess.check_output([sdk/'apksigner', 'verify', '--print-certs', path], text=True), stock)
         print("Certificate SHA-256:", cert, file=sys.stderr)
     version = identity(subprocess.check_output([sdk/'aapt', 'dump', 'badging', path], text=True), stock)
     with zipfile.ZipFile(path) as apk:
@@ -45,10 +86,9 @@ def verify(path, mode):
         if not stock:
             if apk.getinfo('resources.arsc').compress_type != zipfile.ZIP_STORED:
                 raise ValueError('Compressed resources')
-            for icon in ('adaptiveproduct_photos_2025_foreground_color_108',
-                         'product_logo_photos_2025_launcher_color_48',
-                         'product_logo_photos_2025_round_launcher_color_48'):
-                matches = [n for n in names if n.endswith('/' + icon + '.png')]
+            targets = launcher_files(path, names)
+            for icon in ICONS:
+                matches = [n for n, key in targets.items() if key == icon]
                 if len(matches) < 5 or any(b'streaks-gphotos' not in apk.read(n) for n in matches):
                     raise ValueError('Missing branded launcher assets: ' + icon)
     return version
