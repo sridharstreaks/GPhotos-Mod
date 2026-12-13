@@ -33,7 +33,7 @@ This build uses a project signing certificate. Google and Morphe do not publish 
 
 ## Updates and patch sources
 
-[Weekly checks](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/updates.yml) flag new Photos, patch and desktop tool versions for review. The [Sunday build](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml) runs at 06:47 IST with reviewed versions. Existing releases stay available. Install updates from [GitHub Releases](https://github.com/sridharstreaks/GPhotos-Mod/releases).
+[Weekly checks](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/updates.yml) detect new Photos, patch and desktop tool versions. When a newer standalone Photos APK is available, the project tries the current patches on it and tests successful builds on Android 15–17. These trials use disposable keys and never publish releases. Patch and tool changes require review. The [Sunday build](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml) runs at 06:47 IST with reviewed versions. Existing releases stay available. Install updates from [GitHub Releases](https://github.com/sridharstreaks/GPhotos-Mod/releases).
 
 The project uses the official [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop) tool. The [official patch collection](https://github.com/MorpheApp/morphe-patches) does not currently include the Google Photos features above. [Kasimeka’s community patches](https://github.com/kasimeka/morphe-patches) provide them.
 
