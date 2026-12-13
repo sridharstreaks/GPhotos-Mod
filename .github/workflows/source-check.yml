@@ -1,0 +1,56 @@
+name: Compare upstream patch build
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 20 * * 6'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/source-check.yml', '.github/security/compare.py']
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kasimeka/morphe-patches
+          ref: 538fcc319f1be30bad2dc1bd3c8d0b0276f78651 # v1.2.1
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+      - name: Build pinned source without signing credentials
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash gradlew --no-daemon :patches:test :patches:buildAndroid
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt-patches
+          path: patches/build/libs/*.mpp
+          retention-days: 1
+          if-no-files-found: error
+  compare:
+    needs: rebuild
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rebuilt-patches
+          path: rebuilt
+      - name: Check pinned release against source build
+        shell: bash
+        run: |
+          curl -fsSL --proto '=https' --retry 3 https://github.com/kasimeka/morphe-patches/releases/download/v1.2.1/patches-1.2.1.mpp -o published.mpp
+          echo '5ba3c2eb3dd19567f649e9bb63790712462a6a7fceab8017ffef9ffa9347a178  published.mpp' | sha256sum -c
+          python3 -I .github/security/compare.py published.mpp rebuilt/*.mpp | tee -a "$GITHUB_STEP_SUMMARY"
