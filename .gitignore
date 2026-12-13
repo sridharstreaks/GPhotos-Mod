@@ -36,3 +36,9 @@ google-services.json
 
 __pycache__/
 *.pyc
+
+*.p12
+*.pfx
+*.pem
+*.key
+.env

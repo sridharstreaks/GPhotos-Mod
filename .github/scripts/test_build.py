@@ -77,3 +77,21 @@ class BuildTests(unittest.TestCase):
             info += "\nuses-permission: name='android.permission.INTERNET'"
             with patch.dict('os.environ', TOOLS=tmp), patch('subprocess.check_output', return_value=info):
                 self.assertEqual(verify(dst, 'unsigned'), '8.3.0.123')
+
+
+class BoundaryTests(unittest.TestCase):
+    def test_security_flags_and_exports(self):
+        from audit import compare, ET, ANDROID
+        base = ET.fromstring('<manifest><uses-sdk/><application/></manifest>')
+        for key in ('debuggable', 'testOnly', 'usesCleartextTraffic'):
+            candidate = ET.fromstring(ET.tostring(base))
+            candidate.find('application').set(ANDROID + key, 'true')
+            with self.assertRaises(ValueError):
+                compare(base, candidate)
+        candidate = ET.fromstring(ET.tostring(base))
+        service = ET.SubElement(candidate.find('application'), 'service', {ANDROID + 'name': 'test'})
+        service.set(ANDROID + 'exported', 'false')
+        compare(base, candidate)
+        service.set(ANDROID + 'exported', 'true')
+        with self.assertRaises(ValueError):
+            compare(base, candidate)
