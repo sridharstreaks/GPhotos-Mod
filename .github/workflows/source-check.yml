@@ -1,11 +1,11 @@
 name: Compare upstream patch build
 on:
+  workflow_call:
+    outputs:
+      sha:
+        description: Verified source bundle digest
+        value: ${{ jobs.compare.outputs.sha }}
   workflow_dispatch:
-  schedule:
-    - cron: '43 20 * * 6'
-  push:
-    branches: [main]
-    paths: ['.github/workflows/source-check.yml', '.github/security/compare.py', '.github/security/dex_diff.py']
 permissions:
   contents: read
 jobs:
@@ -37,6 +37,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   compare:
+    outputs:
+      sha: ${{ steps.digest.outputs.sha }}
     needs: rebuild
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -54,3 +56,12 @@ jobs:
           curl -fsSL --proto '=https' --retry 3 https://github.com/kasimeka/morphe-patches/releases/download/v1.2.1/patches-1.2.1.mpp -o published.mpp
           echo '5ba3c2eb3dd19567f649e9bb63790712462a6a7fceab8017ffef9ffa9347a178  published.mpp' | sha256sum -c
           python3 .github/security/compare.py published.mpp rebuilt/*.mpp | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record verified bundle digest
+        id: digest
+        run: echo "sha=$(sha256sum verified.mpp | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-source
+          path: verified.mpp
+          if-no-files-found: error
+          retention-days: 1

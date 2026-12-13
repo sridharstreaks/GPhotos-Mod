@@ -5,11 +5,18 @@ from zipfile import ZipFile
 import tempfile
 import json
 
-from compare import differences
+from compare import differences, timestamp_only
 import recovery
 
 
 class SecurityChecks(unittest.TestCase):
+    def test_timestamp_only(self):
+        a = b'Timestamp: 1234567890123\r\nName: a'
+        b = b'Timestamp: 9234567890123\r\nName: a'
+        self.assertTrue(timestamp_only(a,b))
+        self.assertFalse(timestamp_only(a,b+b'x'))
+        self.assertFalse(timestamp_only(a+a,b+b))
+
     def test_compare(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp)/'a', Path(tmp)/'b'

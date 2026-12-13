@@ -16,8 +16,8 @@ cleanup() {
     wait "$pid" 2>/dev/null || true
   fi
   if [[ -n "${started:-}" && -s "$tmp/emulator.pcap" ]]; then
-    if ! tcpdump -nn -tt -r "$tmp/emulator.pcap" 'udp dst port 53' |
-        awk -v start="$started" '$1 >= start' | python3 "$SCRIPTS/dns_report.py"; then
+    if ! tcpdump -nn -tt -r "$tmp/emulator.pcap" 'ip or ip6' |
+        awk -v start="$started" '$1 >= start || $1 < 1000000000' | python3 "$SCRIPTS/dns_report.py"; then
       echo "::warning::DNS report incomplete. Review the emulator log."
     fi
   elif [[ -n "${started:-}" ]]; then
@@ -97,7 +97,7 @@ adb shell pm path app.revanced.android.gms
 adb install "$apk"
 adb shell pm path "$pkg"
 uid=$(adb shell pm list packages -U "$pkg" | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -1)
-# Report only DNS during anonymous launch. Discard the temporary emulator capture.
+# Report anonymous destination metadata. Relative clocks include boot. Discard the temporary emulator capture.
 if ! command -v tcpdump >/dev/null; then
   sudo apt-get update -qq
   sudo apt-get install -y -qq tcpdump

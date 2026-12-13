@@ -104,3 +104,12 @@ class NetworkSummaryTests(unittest.TestCase):
                                 'A? google.com.bad.example. (30)', 'HTTPS? photos.google.com. (22)'])
         self.assertEqual(len(names), 3)
         self.assertEqual(review, ['fakegoogle.com', 'google.com.bad.example'])
+
+    def test_emulator_ip_filter(self):
+        from dns_report import destinations, report
+        addresses = set()
+        lines = ['IP 10.0.2.15.1111 > 10.0.2.3.53: 10+ A? photos.google.com. (32)',
+                 'IP 10.0.2.15.1111 > 8.8.8.8.443: UDP',
+                 'IP 8.8.8.8.443 > 10.0.2.15.1111: UDP']
+        self.assertEqual(report(destinations(lines, addresses)), (['photos.google.com'], []))
+        self.assertEqual(addresses, {'8.8.8.8'})

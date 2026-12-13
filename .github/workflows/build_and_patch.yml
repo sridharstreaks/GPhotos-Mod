@@ -4,7 +4,7 @@ on:
     - cron: '17 1 * * 0'
   push:
     branches: [main]
-    paths: ['.github/workflows/build_and_patch.yml', '.github/scripts/**', '.github/icons/**', 'requirements.txt', 'signing-setup.html']
+    paths: ['.github/workflows/build_and_patch.yml', '.github/workflows/source-check.yml', '.github/security/**', '.github/scripts/**', '.github/icons/**', 'requirements.txt', 'signing-setup.html']
   workflow_dispatch:
     inputs:
       direct_apk_url:
@@ -32,7 +32,13 @@ env:
   SCRIPTS: .github/scripts
 
 jobs:
+  source:
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/source-check.yml
   build:
+    needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -83,13 +89,18 @@ jobs:
           [[ -z "$target" || "$version" == "$target" ]] || { echo "Expected $target, got $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Google Photos $version" >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify pinned Morphe CLI and kasimeka patches
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-source
+      - name: Verify Morphe CLI and source bundle
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
         run: |
           curl -fsSL --proto '=https' --retry 3 https://github.com/MorpheApp/morphe-desktop/releases/download/v2.7.0/morphe-desktop-2.7.0-all.jar -o cli.jar
-          curl -fsSL --proto '=https' --retry 3 https://github.com/kasimeka/morphe-patches/releases/download/v1.2.1/patches-1.2.1.mpp -o patches.mpp
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{64}$ ]]
+          echo "$SOURCE_SHA  verified.mpp" | sha256sum -c
           sha256sum -c <<'EOF'
           7d6a28a58bd772f80646f6c4aa3bf5fae7836ded0702705750a5bd5d6144b583  cli.jar
-          5ba3c2eb3dd19567f649e9bb63790712462a6a7fceab8017ffef9ffa9347a178  patches.mpp
           EOF
       - name: Patch and apply custom launcher artwork
         id: patch
@@ -103,7 +114,7 @@ jobs:
           if [[ "$EXTRAS" == true ]]; then
             flags+=(-e "Storage toolkit" -e "AMOLED dark theme" -e "Timeline folder filter")
           fi
-          java -Xmx5g -jar cli.jar patch -p patches.mpp --exclusive "${flags[@]}" \
+          java -Xmx5g -jar cli.jar patch -p verified.mpp --exclusive "${flags[@]}" \
             -e "GmsCore support" -Opackage-name=app.morphe.android.apps.photos \
             -e "Unlimited backup" \
             -e "Custom branding" "-Oapp-name=streaks-gphotos" -Ochange-icon=true \
@@ -246,7 +257,7 @@ jobs:
       contents: write
       attestations: read
     env:
-      TAG: v${{ needs.build.outputs.version }}
+      TAG: v${{ needs.build.outputs.version }}-r2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

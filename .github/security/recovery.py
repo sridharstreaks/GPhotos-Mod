@@ -21,8 +21,9 @@ def hashes(release):
 
 
 def expected(tag):
-    if not re.fullmatch(r'v[0-9]+(?:\.[0-9]+){3}', tag):
+    if not re.fullmatch(r'v[0-9]+(?:\.[0-9]+){3}(?:-r[1-9][0-9]*)?', tag):
         raise ValueError('Unexpected tag format')
+    tag = tag.split("-r")[0]
     return {name: 'sha256:' + hashlib.sha256(Path(name).read_bytes()).hexdigest()
             for name in (*NAMES, f'streaks-gphotos-{tag}.apk')}
 
@@ -45,9 +46,9 @@ def snapshot():
         return pin
     # Later releases must have a verified build attestation before serving as fallback.
     tag = latest['tag_name']
-    if not re.fullmatch(r'v[0-9]+(?:\.[0-9]+){3}', tag):
+    if not re.fullmatch(r'v[0-9]+(?:\.[0-9]+){3}(?:-r[1-9][0-9]*)?', tag):
         raise ValueError('Refusing unknown fallback tag')
-    name = f'streaks-gphotos-{tag}.apk'
+    name = 'streaks-gphotos-' + tag.split('-r')[0] + '.apk'
     path = Path(os.environ['RUNNER_TEMP']) / name
     subprocess.run(['gh', 'release', 'download', tag, '--pattern', name, '--output', path], check=True)
     if hashes(latest).get(name) != 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest():
