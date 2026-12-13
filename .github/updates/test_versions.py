@@ -28,3 +28,30 @@ class Versions(unittest.TestCase):
         report = output.call_args.args[0]
         self.assertIn('Check failed', report)
         self.assertIn('Review', report)
+
+    @patch.dict('os.environ', {}, clear=True)
+    @patch('builtins.print')
+    @patch('check.release', return_value='99.0.0')
+    @patch('check.photos')
+    def test_only_new_photos_trigger(self, photos, release, output):
+        import os
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            path = check.Path(folder) / 'output'
+            os.environ['GITHUB_OUTPUT'] = str(path)
+            photos.return_value = check.pins()['Google Photos']
+            self.assertEqual(check.main(), 0)
+            self.assertFalse(path.exists())
+            photos.return_value = '99.0.0.123'
+            self.assertEqual(check.main(), 0)
+            self.assertEqual(path.read_text(), 'candidate=99.0.0.123\n')
+
+    def test_candidate_boundaries(self):
+        trial = (check.ROOT / 'workflows/updates.yml').read_text()
+        production = (check.ROOT / 'workflows/build_and_patch.yml').read_text()
+        for line in production.splitlines():
+            if 'morphe-desktop/releases/download/' in line or '  cli.jar' in line:
+                self.assertIn(line, trial)
+        for forbidden in ('secrets.', 'sign-release.sh', ': write', 'apk-signing', 'recovery.py'):
+            self.assertNotIn(forbidden, trial)
+        self.assertIn('api: [35, 36, 37]', trial)

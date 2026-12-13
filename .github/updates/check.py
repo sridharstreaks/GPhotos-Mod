@@ -65,6 +65,9 @@ def main():
             version = readers[name]()
             status = compare(pin, version)
             if status == 'Review':
+                if name == 'Google Photos' and 'GITHUB_OUTPUT' in os.environ:
+                    with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                        output.write(f'candidate={version}\n')
                 print(f'::warning::{name} {version} available for compatibility review')
         except Exception as exc:
             failed = True

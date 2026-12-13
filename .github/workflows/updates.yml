@@ -12,8 +12,12 @@ on:
       - '.github/workflows/source-check.yml'
 permissions:
   contents: read
+env:
+  SCRIPTS: .github/scripts
 jobs:
   versions:
+    outputs:
+      candidate: ${{ steps.scan.outputs.candidate }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -29,4 +33,109 @@ jobs:
           python -m playwright install chromium
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
       - name: Compare release pins with upstream
+        id: scan
         run: python .github/updates/check.py
+
+  source:
+    needs: versions
+    if: needs.versions.outputs.candidate != ''
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/source-check.yml
+
+  candidate:
+    needs: [versions, source]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      digest: ${{ steps.patch.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install downloader and run regression tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/photos"
+          source "$RUNNER_TEMP/photos/bin/activate"
+          pip install --only-binary=:all: --require-hashes -r requirements.txt
+          python -m playwright install chromium
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+          python -m unittest discover -s "$SCRIPTS"
+          python -m unittest discover -s .github/security
+          echo "TOOLS=$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_ENV"
+      - name: Authenticate the exact catalog candidate
+        env:
+          TARGET: ${{ needs.versions.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
+          python "$SCRIPTS/download_apk.py" --version "$TARGET"
+          [[ "$(python "$SCRIPTS/verify.py" base.apk stock)" == "$TARGET" ]]
+          echo "Photos $TARGET with pinned patches (forced compatibility test only)" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum base.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-source
+      - name: Verify Morphe CLI and source bundle
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: |
+          curl -fsSL --proto '=https' --retry 3 https://github.com/MorpheApp/morphe-desktop/releases/download/v2.7.0/morphe-desktop-2.7.0-all.jar -o cli.jar
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{64}$ ]]
+          echo "$SOURCE_SHA  verified.mpp" | sha256sum -c
+          sha256sum -c <<'EOF'
+          7d6a28a58bd772f80646f6c4aa3bf5fae7836ded0702705750a5bd5d6144b583  cli.jar
+          EOF
+      - name: Patch and apply custom launcher artwork
+        id: patch
+        env:
+          VERSION: ${{ needs.versions.outputs.candidate }}
+        run: |
+          java -Xmx5g -jar cli.jar patch -p verified.mpp --exclusive -f \
+            -e "GmsCore support" -Opackage-name=app.morphe.android.apps.photos \
+            -e "Unlimited backup" \
+            -e "Custom branding" "-Oapp-name=streaks-gphotos" -Ochange-icon=true \
+            --unsigned -o patched.apk base.apk
+          python "$SCRIPTS/repack_apk.py" patched.apk branded.apk
+          "$TOOLS/zipalign" -P 16 4 branded.apk aligned.apk
+          "$TOOLS/zipalign" -c -P 16 4 aligned.apk
+          python "$SCRIPTS/audit.py" base.apk aligned.apk
+          sha256sum aligned.apk >> "$GITHUB_STEP_SUMMARY"
+          echo "digest=$(sha256sum aligned.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          [[ "$(python "$SCRIPTS/verify.py" aligned.apk unsigned base.apk)" == "$VERSION" ]]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-candidate
+          path: aligned.apk
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  device:
+    needs: candidate
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36, 37]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-candidate
+      - name: Install and launch on API ${{ matrix.api }} without an account
+        env:
+          API_LEVEL: ${{ matrix.api }}
+          EXPECTED: ${{ needs.candidate.outputs.digest }}
+        run: |
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          echo "$EXPECTED  aligned.apk" | sha256sum -c
+          bash "$SCRIPTS/smoke.sh"
