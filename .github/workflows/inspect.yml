@@ -1,0 +1,24 @@
+name: Validate Android smoke test
+on:
+  push:
+    branches: [check-android-35]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    timeout-minutes: 18
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          pip download --only-binary=:all: -r requirements.txt -d "$RUNNER_TEMP/wheels"
+          sha256sum "$RUNNER_TEMP/wheels/"*
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned
+          run-id: 49117530855
+          github-token: ${{ github.token }}
+      - run: bash .github/scripts/smoke.sh
