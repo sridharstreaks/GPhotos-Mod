@@ -1,5 +1,7 @@
 """Compare package security boundaries before signing. Only run on trusted inputs."""
 import hashlib
+import os
+from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -10,7 +12,8 @@ COMPONENTS = {'provider', 'activity', 'activity-alias', 'service', 'receiver'}
 
 
 def manifest(path):
-    return ET.fromstring(subprocess.check_output(['apkanalyzer', 'manifest', 'print', path]))
+    tool = Path(os.environ['ANDROID_HOME'])/'cmdline-tools/latest/bin/apkanalyzer'
+    return ET.fromstring(subprocess.check_output([tool, 'manifest', 'print', path]))
 
 
 def exposed(root):

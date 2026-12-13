@@ -33,6 +33,7 @@ done
 adb shell input keyevent 82
 adb install "$tmp/test.apk"
 adb shell pm path "$pkg"
+uid=$(adb shell pm list packages -U "$pkg" | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -1)
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | tee "$tmp/start"
 grep -q 'Status: ok' "$tmp/start"
@@ -44,4 +45,11 @@ if grep -Fq "$pkg" "$tmp/crash"; then
 fi
 adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -4 || true
 adb shell pidof "$pkg"
+# Collect only the test app's aggregate UID counters on this fresh emulator.
+if [[ "$uid" =~ ^[0-9]+$ ]]; then
+  adb shell dumpsys netstats --poll >/dev/null || true
+  adb shell dumpsys netstats detail > "$tmp/netstats" || true
+  awk -v uid="$uid" '/uid=/ {match_uid = index($0, "uid=" uid " ") > 0}
+    match_uid && /rb=|rxBytes=/ {print substr($0,1,180)}' "$tmp/netstats" | head -10 || true
+fi
 echo 'Android 15 installation and launcher smoke test passed without sign-in.' >> "$GITHUB_STEP_SUMMARY"
