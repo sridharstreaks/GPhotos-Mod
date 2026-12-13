@@ -15,6 +15,14 @@ cleanup() {
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
   fi
+  if [[ -n "${started:-}" && -s "$tmp/emulator.pcap" ]]; then
+    if ! tcpdump -nn -tt -r "$tmp/emulator.pcap" 'udp dst port 53' |
+        awk -v start="$started" '$1 >= start' | python3 "$SCRIPTS/dns_report.py"; then
+      echo "::warning::DNS report incomplete. Review the emulator log."
+    fi
+  elif [[ -n "${started:-}" ]]; then
+    echo "::warning::Emulator network capture unavailable."
+  fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -67,7 +75,7 @@ printf 'avd.ini.encoding=UTF-8\npath=%s/photos.avd\ntarget=android-%s\n' "$ANDRO
 test -s "$ANDROID_AVD_HOME/photos.avd/config.ini"
 emulator -list-avds
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-emulator -avd photos -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 -partition-size 4096 >"$tmp/boot.log" 2>&1 &
+emulator -avd photos -tcpdump "$tmp/emulator.pcap" -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 -partition-size 4096 >"$tmp/boot.log" 2>&1 &
 pid=$!
 for attempt in {1..90}; do
   kill -0 "$pid" 2>/dev/null || { tail -35 "$tmp/boot.log"; exit 1; }
@@ -89,20 +97,17 @@ adb shell pm path app.revanced.android.gms
 adb install "$apk"
 adb shell pm path "$pkg"
 uid=$(adb shell pm list packages -U "$pkg" | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -1)
-# Only the anonymous first-launch window. Discard packet bytes on the runner.
+# Report only DNS during anonymous launch. Discard the temporary emulator capture.
 if ! command -v tcpdump >/dev/null; then
   sudo apt-get update -qq
   sudo apt-get install -y -qq tcpdump
 fi
-adb emu network capture start "$tmp/launch.pcap" | grep -q '^OK'
+started=$(date +%s)
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | tee "$tmp/start"
 grep -q 'Status: ok' "$tmp/start"
 grep -Fq "Activity: $pkg/" "$tmp/start" || { echo "Launcher left Photos"; exit 1; }
 sleep 18
-adb emu network capture stop | grep -q '^OK'
-tcpdump -nn -r "$tmp/launch.pcap" 'udp dst port 53' | python3 "$SCRIPTS/dns_report.py"
-rm -f "$tmp/launch.pcap"
 adb logcat -b crash -d > "$tmp/crash"
 if grep -Fq "$pkg" "$tmp/crash"; then
   head -30 "$tmp/crash"

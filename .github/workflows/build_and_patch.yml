@@ -54,6 +54,7 @@ jobs:
           python -m playwright install chromium
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
           python -m unittest discover -s "$SCRIPTS"
+          python -m unittest discover -s .github/security
           echo "TOOLS=$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_ENV"
       - name: Reuse the pinned public APK when available
         if: ${{ !inputs.trial && !inputs.direct_apk_url }}
@@ -243,6 +244,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      attestations: read
     env:
       TAG: v${{ needs.build.outputs.version }}
     steps:
@@ -265,6 +267,4 @@ jobs:
         if: steps.lookup.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$TAG" "streaks-gphotos-$TAG.apk" SHA256SUMS SIGNER.txt --target "$GITHUB_SHA" \
-            --title "streaks-gphotos $TAG" --notes "Unofficial standalone package app.morphe.android.apps.photos. Requires compatible GmsCore. Built with kasimeka patches 1.2.1 and Morphe Desktop 2.7.0. See README for limitations."
+        run: python3 -I .github/security/recovery.py publish
