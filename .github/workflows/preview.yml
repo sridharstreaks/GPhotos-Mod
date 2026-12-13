@@ -1,0 +1,14 @@
+name: Evaluate upstream patch changes without signing
+on:
+  schedule:
+    - cron: '37 20 * * 6'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+  attestations: read
+jobs:
+  preview:
+    uses: ./.github/workflows/updates.yml
+    with:
+      preview: true

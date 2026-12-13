@@ -94,7 +94,14 @@ echo "62119f040d629a9cd3225f280649a464936730c6466cafb5b9dd5ded14269a65  $tmp/gms
 "$tools/apksigner" verify "$tmp/gms.apk"
 adb install "$tmp/gms.apk"
 adb shell pm path app.revanced.android.gms
-adb install "$apk"
+if [[ -n "${PREVIOUS:-}" ]]; then
+  adb install previous.apk
+  adb shell pm path "$pkg"
+  adb install -r "$apk"
+  echo "Android accepted the in-place upgrade from $PREVIOUS." >> "$GITHUB_STEP_SUMMARY"
+else
+  adb install "$apk"
+fi
 adb shell pm path "$pkg"
 uid=$(adb shell pm list packages -U "$pkg" | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -1)
 # Report anonymous destination metadata. Relative clocks include boot. Discard the temporary emulator capture.

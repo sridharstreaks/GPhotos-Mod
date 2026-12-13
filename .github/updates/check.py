@@ -33,13 +33,29 @@ def release(repo):
     return data['tag_name'].removeprefix('v')
 
 
+def lag(links, current):
+    # APKMirror lists multiple builds per minor release. Count distinct releases.
+    baseline = tuple(map(int, current.split('.')[:2]))
+    return len({tuple(map(int, m.groups())) for link in links
+                if 'android-apk-download/' in link and 'bundle' not in link
+                and (m := re.search(r'/google-photos-([0-9]+)-([0-9]+)-', link))
+                and tuple(map(int, m.groups())) > baseline})
+
+
 def photos():
-    os.environ.pop('GH_TOKEN', None)
+    live = release('sridharstreaks/GPhotos-Mod').split('-r')[0]
+    if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){3}', live):
+        raise ValueError('Unexpected current release')
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(env={k: v for k, v in os.environ.items() if k != 'GH_TOKEN'})
         page = browser.new_page(user_agent=HEADERS['User-Agent'], locale='en-US')
-        link = select(visit(page, DEFAULT_VARIANT_URL), '')
+        links = visit(page, DEFAULT_VARIANT_URL)
+        behind = lag(links, live)
+        print(f'Published Photos {live}. Newer minor versions visible: {behind}')
+        if behind > 2:
+            print('::warning::More than two Photos releases behind. Check provider failures.')
+        link = select(links, '')
         if not link:
             raise ValueError('No standalone APK found')
         return re.search(r'/google-photos-(\d+-\d+-\d+-\d+)-', link)[1].replace('-', '.')

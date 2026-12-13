@@ -61,9 +61,17 @@ def snapshot():
 def publish(tag):
     wanted = expected(tag)
     previous = snapshot()
+    if os.environ.get('PREVIOUS') and api('/latest')['tag_name'] != os.environ['PREVIOUS']:
+        raise ValueError('Latest changed after upgrade test')
+    provider = os.environ.get('PROVIDER', 'kasimeka')
+    sources = json.loads(Path('.github/updates/providers.json').read_text())
+    selected = sources[provider]
+    notes = (f"Unofficial standalone package. Requires ReVanced GmsCore. "
+             f"Patch source: https://github.com/{selected['repo']} v{selected['version']}. "
+             "See README for verification and limitations.")
     subprocess.run(['gh', 'release', 'create', tag, *wanted.keys(), '--target', os.environ['GITHUB_SHA'],
                     '--latest=false', '--title', 'streaks-gphotos ' + tag,
-                    '--notes', 'Unofficial standalone package. Requires compatible GmsCore. See README for verification and limitations.'], check=True)
+                    '--notes', notes], check=True)
     for attempt in range(4):
         release = api('/tags/' + tag)
         if hashes(release) == wanted:

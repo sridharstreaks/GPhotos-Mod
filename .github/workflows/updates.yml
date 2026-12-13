@@ -1,6 +1,10 @@
 name: Check upstream versions
 on:
   workflow_call:
+    inputs:
+      preview:
+        type: boolean
+        default: false
     outputs:
       version:
         value: ${{ jobs.versions.outputs.candidate }}
@@ -9,11 +13,9 @@ on:
       digest:
         value: ${{ jobs.decision.outputs.digest }}
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/updates.yml', '.github/updates/**']
 permissions:
   actions: read
+  attestations: read
   contents: read
 env:
   SCRIPTS: .github/scripts
@@ -33,6 +35,8 @@ jobs:
         run: python3 .github/updates/watch.py
 
   versions:
+    needs: health
+    if: ${{ !cancelled() && (!inputs.preview || (needs.health.outputs.changes != '' && needs.health.outputs.changes != '[]')) }}
     outputs:
       candidate: ${{ steps.stock.outputs.version }}
     runs-on: ubuntu-24.04
@@ -60,14 +64,6 @@ jobs:
         with:
           key: verified-photos-v1-${{ steps.scan.outputs.candidate }}
           path: base.apk
-      - name: Reuse the authenticated 8.4 APK while the first trial artifact is retained
-        if: steps.cached.outputs.cache-hit != 'true' && steps.scan.outputs.candidate == '8.4.0.1038368332'
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: candidate-base
-          run-id: 49150571739
-          github-token: ${{ github.token }}
       - name: Fetch the new APK on the catalog runner
         id: stock
         if: ${{ !cancelled() && steps.scan.outputs.candidate != '' }}
@@ -90,14 +86,16 @@ jobs:
           if-no-files-found: error
 
   candidate:
-    needs: versions
+    needs: [versions, health]
     if: ${{ !cancelled() && needs.versions.outputs.candidate != '' }}
     strategy:
       fail-fast: false
       matrix:
-        provider: [kazexor, kasimeka, devanced]
+        provider: ${{ fromJSON(inputs.preview && needs.health.outputs.changes || '[{"provider":"kazexor"},{"provider":"kasimeka"},{"provider":"devanced"}]') }}
     env:
-      PROVIDER: ${{ matrix.provider }}
+      PROVIDER: ${{ matrix.provider.provider }}
+      PREVIEW_VERSION: ${{ matrix.provider.version }}
+      PREVIEW_DIGEST: ${{ matrix.provider.digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     outputs:
@@ -137,13 +135,20 @@ jobs:
           sha256sum -c <<'EOF'
           7d6a28a58bd772f80646f6c4aa3bf5fae7836ded0702705750a5bd5d6144b583  cli.jar
           EOF
+      - name: Check the bundle digest and upstream provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/updates/provider.py "$PROVIDER" fetch
+        id: bundle
+        continue-on-error: true
       - name: Patch and apply custom launcher artwork
+        if: steps.bundle.outcome == 'success'
         id: patch
         continue-on-error: true
         env:
           VERSION: ${{ needs.versions.outputs.candidate }}
         run: |
-          python .github/updates/provider.py "$PROVIDER"
+          python .github/updates/provider.py "$PROVIDER" patch
           python .github/updates/brand.py
           "$TOOLS/zipalign" -P 16 4 branded.apk aligned.apk
           "$TOOLS/zipalign" -c -P 16 4 aligned.apk
@@ -166,7 +171,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.patch.outcome == 'success'
         with:
-          name: unsigned-${{ matrix.provider }}
+          name: unsigned-${{ matrix.provider.provider }}
           path: aligned.apk
           compression-level: 0
           retention-days: 1
