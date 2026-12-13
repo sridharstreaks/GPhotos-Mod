@@ -1,0 +1,84 @@
+"""Report candidates only. Never execute upstream patches or change release pins."""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from download_apk import DEFAULT_VARIANT_URL, HEADERS, select, visit
+
+
+def pins():
+    build = (ROOT / 'workflows/build_and_patch.yml').read_text()
+    source = (ROOT / 'workflows/source-check.yml').read_text()
+    return {
+        'Community patches': re.search(r'kasimeka/morphe-patches/releases/download/v([\d.]+)/', source)[1],
+        'Morphe Desktop': re.search(r'MorpheApp/morphe-desktop/releases/download/v([\d.]+)/', build)[1],
+        'Google Photos': re.search(r"SUPPORTED: '([\d.]+)'", build)[1],
+    }
+
+
+def release(repo):
+    with urlopen(f'https://api.github.com/repos/{repo}/releases/latest', timeout=25) as response:
+        data = json.load(response)
+    if data['draft'] or data['prerelease']:
+        raise ValueError('Expected stable release')
+    return data['tag_name'].removeprefix('v')
+
+
+def photos():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(user_agent=HEADERS['User-Agent'], locale='en-US')
+        link = select(visit(page, DEFAULT_VARIANT_URL), '')
+        if not link:
+            raise ValueError('No standalone APK found')
+        return re.search(r'/google-photos-(\d+-\d+-\d+-\d+)-', link)[1].replace('-', '.')
+
+
+def compare(pin, latest):
+    def parts(value):
+        if not re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,12}){2,3}', value):
+            raise ValueError('Invalid version')
+        return tuple(map(int, value.split('.')))
+    current, candidate = parts(pin), parts(latest)
+    if len(current) != len(candidate) or candidate < current:
+        raise ValueError('Inconsistent catalog')
+    return 'Review' if candidate > current else 'Current'
+
+
+def main():
+    readers = {
+        'Community patches': lambda: release('kasimeka/morphe-patches'),
+        'Morphe Desktop': lambda: release('MorpheApp/morphe-desktop'),
+        'Google Photos': photos,
+    }
+    lines = ['## Upstream versions', '', '| Component | Pinned | Latest observed | Status |',
+             '| --- | --- | --- | --- |']
+    failed = False
+    for name, pin in pins().items():
+        try:
+            version = readers[name]()
+            status = compare(pin, version)
+            if status == 'Review':
+                print(f'::warning::{name} {version} available for compatibility review')
+        except Exception as exc:
+            failed = True
+            version, status = 'Unknown', 'Check failed'
+            print(f'::error::{name} lookup failed ({type(exc).__name__})')
+        lines.append(f'| {name} | {pin} | {version} | {status} |')
+    lines.extend(['', 'The Photos catalog lists standalone APKs. Availability does not establish patch compatibility. No release changes were made.'])
+    report = '\n'.join(lines) + '\n'
+    print(report)
+    if 'GITHUB_STEP_SUMMARY' in os.environ:
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+            summary.write(report)
+    return int(failed)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

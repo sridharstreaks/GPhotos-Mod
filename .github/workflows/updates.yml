@@ -1,0 +1,32 @@
+name: Check upstream versions
+on:
+  schedule:
+    - cron: '47 0 * * 0'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/updates/**'
+      - '.github/workflows/updates.yml'
+      - '.github/workflows/build_and_patch.yml'
+      - '.github/workflows/source-check.yml'
+permissions:
+  contents: read
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/updates
+      - name: Prepare catalog reader
+        run: |
+          python3 -m venv "$RUNNER_TEMP/catalog"
+          source "$RUNNER_TEMP/catalog/bin/activate"
+          pip install --only-binary=:all: --require-hashes -r requirements.txt
+          python -m playwright install chromium
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+      - name: Compare release pins with upstream
+        run: python .github/updates/check.py
