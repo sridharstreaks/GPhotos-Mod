@@ -17,9 +17,9 @@ env:
 jobs:
   versions:
     outputs:
-      candidate: ${{ steps.scan.outputs.candidate }}
+      candidate: ${{ steps.stock.outputs.version }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -37,6 +37,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python .github/updates/check.py
+      - name: Fetch the new APK on the catalog runner
+        id: stock
+        if: ${{ !cancelled() && steps.scan.outputs.candidate != '' }}
+        env:
+          TARGET: ${{ steps.scan.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
+          python "$SCRIPTS/download_apk.py" --version "$TARGET"
+          export TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          [[ "$(python "$SCRIPTS/verify.py" base.apk stock)" == "$TARGET" ]]
+          echo "version=$TARGET" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && steps.stock.outputs.version != '' }}
+        with:
+          name: candidate-base
+          path: base.apk
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
   source:
     needs: versions
@@ -71,13 +91,15 @@ jobs:
           python -m unittest discover -s "$SCRIPTS"
           python -m unittest discover -s .github/security
           echo "TOOLS=$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: candidate-base
       - name: Authenticate the exact catalog candidate
         env:
           TARGET: ${{ needs.versions.outputs.candidate }}
         run: |
           set -euo pipefail
           [[ "$TARGET" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
-          python "$SCRIPTS/download_apk.py" --version "$TARGET"
           [[ "$(python "$SCRIPTS/verify.py" base.apk stock)" == "$TARGET" ]]
           echo "Photos $TARGET with pinned patches (forced compatibility test only)" >> "$GITHUB_STEP_SUMMARY"
           sha256sum base.apk >> "$GITHUB_STEP_SUMMARY"
