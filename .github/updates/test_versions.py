@@ -22,9 +22,11 @@ class Versions(unittest.TestCase):
     @patch('builtins.print')
     @patch('check.release', return_value='99.0.0')
     @patch('check.photos', side_effect=TimeoutError)
-    def test_partial_report(self, photos, release, output):
+    @patch('check.time.sleep')
+    def test_partial_report(self, sleep, photos, release, output):
         self.assertEqual(check.main(), 1)
         self.assertEqual(release.call_count, 2)
+        self.assertEqual(photos.call_count, 3)
         report = output.call_args.args[0]
         self.assertIn('Check failed', report)
         self.assertIn('Review', report)

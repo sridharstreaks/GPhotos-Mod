@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 import re
 import sys
-from urllib.request import urlopen
+import time
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -22,7 +23,10 @@ def pins():
 
 
 def release(repo):
-    with urlopen(f'https://api.github.com/repos/{repo}/releases/latest', timeout=25) as response:
+    request = Request(f'https://api.github.com/repos/{repo}/releases/latest')
+    if token := os.environ.get('GH_TOKEN'):
+        request.add_unredirected_header('Authorization', f'Bearer {token}')
+    with urlopen(request, timeout=25) as response:
         data = json.load(response)
     if data['draft'] or data['prerelease']:
         raise ValueError('Expected stable release')
@@ -30,6 +34,7 @@ def release(repo):
 
 
 def photos():
+    os.environ.pop('GH_TOKEN', None)
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -51,6 +56,17 @@ def compare(pin, latest):
     return 'Review' if candidate > current else 'Current'
 
 
+def retry(reader):
+    for attempt in range(3):
+        try:
+            return reader()
+        except Exception as exc:
+            if attempt == 2:
+                raise
+            print('Retrying lookup', type(exc).__name__, getattr(exc, 'code', ''))
+            time.sleep(5 * (attempt + 1))
+
+
 def main():
     readers = {
         'Community patches': lambda: release('kasimeka/morphe-patches'),
@@ -62,7 +78,7 @@ def main():
     failed = False
     for name, pin in pins().items():
         try:
-            version = readers[name]()
+            version = retry(readers[name])
             status = compare(pin, version)
             if status == 'Review':
                 if name == 'Google Photos' and 'GITHUB_OUTPUT' in os.environ:

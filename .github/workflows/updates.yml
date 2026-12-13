@@ -34,11 +34,13 @@ jobs:
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
       - name: Compare release pins with upstream
         id: scan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python .github/updates/check.py
 
   source:
     needs: versions
-    if: needs.versions.outputs.candidate != ''
+    if: ${{ !cancelled() && needs.versions.outputs.candidate != '' }}
     permissions:
       contents: read
       packages: read
@@ -46,6 +48,7 @@ jobs:
 
   candidate:
     needs: [versions, source]
+    if: ${{ !cancelled() && needs.source.result == 'success' && needs.versions.outputs.candidate != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     outputs:
@@ -118,6 +121,7 @@ jobs:
 
   device:
     needs: candidate
+    if: ${{ !cancelled() && needs.candidate.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
