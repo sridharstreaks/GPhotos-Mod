@@ -4,12 +4,16 @@ on:
     - cron: '17 1 * * 0'
   push:
     branches: [main]
-    paths: ['.github/workflows/build_and_patch.yml', '.github/scripts/**', '.github/icons/**', 'requirements.txt']
+    paths: ['.github/workflows/build_and_patch.yml', '.github/scripts/**', '.github/icons/**', 'requirements.txt', 'signing-setup.html']
   workflow_dispatch:
     inputs:
       direct_apk_url:
         description: Optional direct APKMirror download (HTTPS)
         type: string
+      extras:
+        description: Include storage toolkit, AMOLED and timeline filters (separate artifact only)
+        type: boolean
+        default: false
       trial:
         description: Test latest Photos outside supported version (unsigned artifact only)
         type: boolean
@@ -82,10 +86,14 @@ jobs:
         env:
           TRIAL: ${{ inputs.trial }}
           VERSION: ${{ steps.base.outputs.version }}
+          EXTRAS: ${{ inputs.extras }}
         run: |
           flags=()
           if [[ "$TRIAL" == true ]]; then flags+=(-f); fi
-          java -Xmx5g -jar cli.jar patch "${flags[@]}" -p patches.mpp --exclusive \
+          if [[ "$EXTRAS" == true ]]; then
+            flags+=(-e "Storage toolkit" -e "AMOLED dark theme" -e "Timeline folder filter")
+          fi
+          java -Xmx5g -jar cli.jar patch -p patches.mpp --exclusive "${flags[@]}" \
             -e "GmsCore support" -Opackage-name=app.morphe.android.apps.photos \
             -e "Unlimited backup" \
             -e "Custom branding" "-Oapp-name=streaks-gphotos" -Ochange-icon=true \
@@ -158,44 +166,12 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
-        run: |
-          if [[ -z "$KEYSTORE_BASE64" && -z "$KEYSTORE_PASS" ]]; then
-            echo "::warning::Unsigned build only. No signing secrets configured. No public release."
-            echo "Unsigned only. Use the local signing instructions in README." >> "$GITHUB_STEP_SUMMARY"
-            tmp=$(mktemp -d)
-            trap 'rm -rf "$tmp"' EXIT
-            export TEST_PASS=$(openssl rand -hex 24)
-            keytool -genkeypair -alias check -keyalg RSA -keysize 2048 -validity 1 \
-              -dname "CN=CI temporary verification only" -keystore "$tmp/check.p12" -storetype PKCS12 -storepass:env TEST_PASS
-            "$TOOLS/apksigner" sign --ks "$tmp/check.p12" --ks-pass env:TEST_PASS --out "$tmp/check.apk" aligned.apk
-            [[ "$(python3 "$SCRIPTS/verify.py" "$tmp/check.apk" signed)" == "$VERSION" ]]
-            "$TOOLS/zipalign" -c -P 16 4 "$tmp/check.apk"
-            exit 0
-          fi
-          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASS" ]]; then
-            echo "::error::Set KEYSTORE_BASE64 and KEYSTORE_PASS. Unsigned artifact retained."
-            exit 1
-          fi
-          umask 077
-          ks=$(mktemp)
-          trap 'rm -f "$ks"' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ks"
-          unset KEYSTORE_BASE64
-          export KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
-          out="streaks-gphotos-v$VERSION.apk"
-          "$TOOLS/apksigner" sign --ks "$ks" --ks-pass env:KEYSTORE_PASS --key-pass env:KEY_PASS \
-            --ks-key-alias "${KEYSTORE_ALIAS:-gphotosmod}" --out "$out" aligned.apk
-          unset KEYSTORE_PASS KEY_PASS KEYSTORE_ALIAS
-          rm -f "$ks"
-          [[ "$(python3 "$SCRIPTS/verify.py" "$out" signed)" == "$VERSION" ]]
-          "$TOOLS/zipalign" -c -P 16 4 "$out"
-          sha256sum "$out" > SHA256SUMS
-          "$TOOLS/apksigner" verify --print-certs "$out" > SIGNER.txt
-          echo "signed=true" >> "$GITHUB_OUTPUT"
+          STREAKS_SIGNING_KEY: ${{ secrets.STREAKS_SIGNING_KEY }}
+        run: bash "$SCRIPTS/sign-release.sh"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.sign.outputs.signed == 'true'
         with:
-          name: signed
+          name: ${{ inputs.extras && 'signed-extras' || 'signed' }}
           path: |
             streaks-gphotos-*.apk
             SHA256SUMS
@@ -206,7 +182,7 @@ jobs:
 
   release:
     needs: [build, sign]
-    if: needs.sign.outputs.signed == 'true'
+    if: needs.sign.outputs.signed == 'true' && !inputs.extras
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

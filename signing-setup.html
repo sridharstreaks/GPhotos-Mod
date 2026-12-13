@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>streaks-gphotos · Signing setup</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef5f6;color:#123441;font:16px/1.5 system-ui,sans-serif}
+main{margin:5vh auto;padding:24px;max-width:540px}article{border-radius:22px;background:white;padding:24px;box-shadow:0 6px 30px #0d39460c}header{color:#00746d;font-weight:bold;letter-spacing:.06em;margin-bottom:18px}
+h1{font-size:1.6rem;line-height:1.17;margin:0 0 16px}p{margin:12px 0}button{font:inherit;font-weight:650;width:100%;padding:14px 12px;border:0;background:#056963;color:white;border-radius:12px;cursor:pointer;margin-top:12px}button:disabled{opacity:.6}code{font-size:.92rem;color:#075d79;overflow-wrap:anywhere}small{display:block;margin-top:18px;color:#385a64}#msg{font-weight:600;color:#006158}textarea{width:100%;height:105px;font-size:16px}#erase{background:#e0eeee;color:#183843}li{padding:5px 0}ol{padding-left:20px}
+</style>
+<main>
+<header>streaks-gphotos</header>
+<article>
+<h1>Set up your signing key</h1>
+<p>This page works offline. It uses your browser to generate a private RSA key for Android updates.</p>
+<p><b>Only for a new signing identity.</b> If you already have a release key, keep using it.</p>
+<button id="generate">Generate key on this device</button>
+<p id="msg" role="status"></p>
+<section hidden id="result">
+<p>Public key ID <code id="keyid"></code></p>
+<button id="copy">Copy private key</button>
+<textarea hidden readonly spellcheck="false" autocomplete="off" aria-label="Private key for manual copying"></textarea>
+<ol>
+<li>Save the key in a trusted password manager. Keep the same key for every update.</li>
+<li>Open GitHub in another tab. In GPhotos-Mod, go to Settings → Secrets and variables → Actions → New repository secret.</li>
+<li>Name it <code>STREAKS_SIGNING_KEY</code>. Paste the key as its value, then select Add secret.</li>
+<li>Clear the clipboard and clipboard history. Close this page. Run Weekly streaks-gphotos on main.</li>
+</ol>
+<button id="erase">Clear this page</button>
+</section>
+<small>Never paste the key in chat, an issue or a workflow input. Anyone with the key can sign builds under your app identity. No key is saved by this page.</small>
+</article>
+</main>
+<script>
+'use strict';
+const get=id=>document.getElementById(id), msg=get('msg'), box=document.querySelector('textarea');
+let secret='';
+get('generate').onclick=async function(){
+  this.disabled=true;
+  msg.textContent='Generating locally…';
+  try{
+    const c=window.crypto.subtle;
+    const pair=await c.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+    const pub=await c.exportKey('spki',pair.publicKey);
+    const id=await c.digest('SHA-256',pub);
+    get('keyid').textContent=Array.from(new Uint8Array(id),b=>b.toString(16).padStart(2,'0')).join('').slice(0,20);
+    secret=btoa(String.fromCharCode(...new Uint8Array(await c.exportKey('pkcs8',pair.privateKey))));
+    this.hidden=true;get('result').hidden=false;msg.textContent='Key ready. Back it up before closing.';
+  }catch(e){msg.textContent='Download the page and open it in Chrome or another browser with Web Crypto support.';this.disabled=false}
+};
+get('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(secret);msg.textContent='Copied. Save the key privately.'}
+  catch(e){box.value=secret;box.hidden=false;box.focus();box.select();msg.textContent='Select all and copy manually. Keep the screen private.'}
+};
+function clearKey(){secret='';box.value='';box.hidden=true;get('result').hidden=true;msg.textContent='Cleared. Clear clipboard history separately.'}
+get('erase').onclick=clearKey;
+window.addEventListener('pagehide',clearKey);
+</script>
+</html>
