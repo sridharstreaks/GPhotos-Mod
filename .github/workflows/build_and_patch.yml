@@ -124,6 +124,10 @@ jobs:
 
   device:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -133,8 +137,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsigned
-      - name: Check installation and launch on Android 15 without an account
+      - name: Install and launch on API ${{ matrix.api }} without an account
         env:
+          API_LEVEL: ${{ matrix.api }}
           EXPECTED: ${{ needs.build.outputs.digest }}
         run: |
           [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
@@ -142,6 +147,7 @@ jobs:
           bash "$SCRIPTS/smoke.sh"
 
   sign:
+    environment: apk-signing
     needs: [build, device]
     if: github.ref == 'refs/heads/main' && !inputs.trial
     runs-on: ubuntu-24.04
@@ -207,8 +213,31 @@ jobs:
           SIGNED_APK: streaks-gphotos-v${{ needs.build.outputs.version }}.apk
         run: bash "$SCRIPTS/smoke.sh"
 
-  release:
+  provenance:
     needs: [build, sign, android17]
+    if: needs.sign.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.extras && 'signed-extras' || 'signed' }}
+      - run: sha256sum -c SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'streaks-gphotos-*.apk'
+          create-storage-record: false
+      - name: Verify published provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify streaks-gphotos-*.apk --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build_and_patch.yml"
+
+  release:
+    needs: [build, sign, android17, provenance]
     if: needs.sign.outputs.signed == 'true' && !inputs.extras
     runs-on: ubuntu-24.04
     timeout-minutes: 10

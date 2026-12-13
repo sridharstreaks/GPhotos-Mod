@@ -34,7 +34,9 @@ else
   "$TOOLS/apksigner" verify --print-certs "$out" | grep -F "certificate SHA-256 digest: $expected" >/dev/null
 fi
 rm -f "$tmp/key"
-[[ "$(python3 "$SCRIPTS/verify.py" "$out" signed)" == "$VERSION" ]]
+mode=signed
+if [[ "$publish" == true ]]; then mode=release; fi
+[[ "$(python3 "$SCRIPTS/verify.py" "$out" "$mode")" == "$VERSION" ]]
 "$TOOLS/zipalign" -c -P 16 4 "$out"
 if [[ "$publish" == true ]]; then
   sha256sum "$out" > SHA256SUMS

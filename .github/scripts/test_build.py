@@ -95,3 +95,12 @@ class BoundaryTests(unittest.TestCase):
         service.set(ANDROID + 'exported', 'true')
         with self.assertRaises(ValueError):
             compare(base, candidate)
+
+
+class NetworkSummaryTests(unittest.TestCase):
+    def test_domain_boundary(self):
+        from dns_report import report
+        names, review = report(['A? photos.google.com. (22)', 'AAAA? fakegoogle.com. (21)',
+                                'A? google.com.bad.example. (30)', 'HTTPS? photos.google.com. (22)'])
+        self.assertEqual(len(names), 3)
+        self.assertEqual(review, ['fakegoogle.com', 'google.com.bad.example'])

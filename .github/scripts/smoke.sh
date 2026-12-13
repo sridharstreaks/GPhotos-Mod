@@ -21,6 +21,7 @@ trap cleanup EXIT
 api=${API_LEVEL:-35}
 case "$api" in
   35) android=15 ;;
+  36) android=16 ;;
   37) android=17 ;;
   *) echo "Unsupported API $api"; exit 1 ;;
 esac
@@ -88,11 +89,20 @@ adb shell pm path app.revanced.android.gms
 adb install "$apk"
 adb shell pm path "$pkg"
 uid=$(adb shell pm list packages -U "$pkg" | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -1)
+# Only the anonymous first-launch window. Discard packet bytes on the runner.
+if ! command -v tcpdump >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq tcpdump
+fi
+adb emu network capture start "$tmp/launch.pcap" | grep -q '^OK'
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | tee "$tmp/start"
 grep -q 'Status: ok' "$tmp/start"
 grep -Fq "Activity: $pkg/" "$tmp/start" || { echo "Launcher left Photos"; exit 1; }
 sleep 18
+adb emu network capture stop | grep -q '^OK'
+tcpdump -nn -r "$tmp/launch.pcap" 'udp dst port 53' | python3 "$SCRIPTS/dns_report.py"
+rm -f "$tmp/launch.pcap"
 adb logcat -b crash -d > "$tmp/crash"
 if grep -Fq "$pkg" "$tmp/crash"; then
   head -30 "$tmp/crash"

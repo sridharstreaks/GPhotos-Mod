@@ -8,6 +8,7 @@ from pathlib import Path
 
 STOCK = "com.google.android.apps.photos"
 MOD = "app.morphe.android.apps.photos"
+RELEASE_CERT = 'e59c7e9172ac0d4eeac9275f325c244d5384d68918d165a049f43467ceafb267'
 GOOGLE_CERT = "3d7a1223019aa39d9ea0e3436ab7c0896bfb4fb679f4de5fe7c23f326c8f994a"
 
 
@@ -101,6 +102,8 @@ def verify(path, mode, base=None):
     stock = mode == 'stock'
     if mode != "unsigned":
         cert = signer(subprocess.check_output([sdk/'apksigner', 'verify', '--print-certs', path], text=True), stock)
+        if mode == 'release' and cert != RELEASE_CERT:
+            raise ValueError("Signing identity differs from the first streaks-gphotos release")
         print("Certificate SHA-256:", cert, file=sys.stderr)
     version = identity(subprocess.check_output([sdk/'aapt', 'dump', 'badging', path], text=True), stock)
     with zipfile.ZipFile(path) as apk:
