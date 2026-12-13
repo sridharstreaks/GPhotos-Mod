@@ -15,6 +15,14 @@ The weekly build modifies a proprietary app. The patch and GmsCore are additiona
 
 A different certificate stops release signing. Investigate unexpected changes before editing the pin. Do not send private keys, OAuth tokens, full device logs or photo libraries in an issue.
 
+| [Revision 2 APK](https://github.com/sridharstreaks/GPhotos-Mod/releases/tag/v8.3.0.1032258758-r2) | `75b99b1b743acd38c14a37935abb1e79ff9edf0a290d3be1aecc5f26fb870f9e` |
+
+## Revision 2 verification
+
+The [release run](https://github.com/sridharstreaks/GPhotos-Mod/actions/runs/49141013945) rebuilt [the pinned patch source](https://github.com/kasimeka/morphe-patches/tree/538fcc319f1be30bad2dc1bd3c8d0b0276f78651) and used the rebuilt contents. Of 219 entries, 217 were identical. The manifest timestamp and the optional toolkit extension differed. Android disassembly showed an upload window of 200 files in the published extension and 20 in the source build. Weekly builds exclude the toolkit. The comparison accepts only the recorded pair of extension hashes and a timestamp-only manifest change. Other differences stop the build.
+
+The APK passed installation and launch checks on Android 15, 16 and 17. The public file matches the signed APK tested on Android 17. The emulator reports contained no readable DNS questions. A lack of names does not imply a lack of network traffic.
+
 ## Administrator setup
 
 The workflow targets the `apk-signing` environment. Naming an environment in YAML does not restrict a repository secret. Until the migration below, anyone able to change a workflow may be able to misuse the repository signing key.
