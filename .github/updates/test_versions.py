@@ -56,4 +56,4 @@ class Versions(unittest.TestCase):
                 self.assertIn(line, trial)
         for forbidden in ('secrets.', 'sign-release.sh', ': write', 'apk-signing', 'recovery.py'):
             self.assertNotIn(forbidden, trial)
-        self.assertIn('api: [35, 36, 37]', trial)
+        self.assertIn('api: [35, 36, 37]', (check.ROOT / 'workflows/provider-device.yml').read_text())

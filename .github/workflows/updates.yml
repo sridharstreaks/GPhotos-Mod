@@ -1,20 +1,37 @@
 name: Check upstream versions
 on:
-  schedule:
-    - cron: '47 0 * * 0'
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.versions.outputs.candidate }}
+      provider:
+        value: ${{ jobs.decision.outputs.provider }}
+      digest:
+        value: ${{ jobs.decision.outputs.digest }}
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - '.github/updates/**'
-      - '.github/workflows/updates.yml'
-      - '.github/workflows/build_and_patch.yml'
-      - '.github/workflows/source-check.yml'
+    paths: ['.github/workflows/updates.yml', '.github/updates/**']
 permissions:
+  actions: read
   contents: read
 env:
   SCRIPTS: .github/scripts
 jobs:
+  health:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      changes: ${{ steps.watch.outputs.changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/updates/watch.py
+
   versions:
     outputs:
       candidate: ${{ steps.stock.outputs.version }}
@@ -37,6 +54,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python .github/updates/check.py
+      - id: cached
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.scan.outputs.candidate != ''
+        with:
+          key: verified-photos-v1-${{ steps.scan.outputs.candidate }}
+          path: base.apk
+      - name: Reuse the authenticated 8.4 APK while the first trial artifact is retained
+        if: steps.cached.outputs.cache-hit != 'true' && steps.scan.outputs.candidate == '8.4.0.1038368332'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: candidate-base
+          run-id: 49150571739
+          github-token: ${{ github.token }}
       - name: Fetch the new APK on the catalog runner
         id: stock
         if: ${{ !cancelled() && steps.scan.outputs.candidate != '' }}
@@ -45,7 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TARGET" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
-          python "$SCRIPTS/download_apk.py" --version "$TARGET"
+          if [[ ! -f base.apk ]]; then python "$SCRIPTS/download_apk.py" --version "$TARGET"; fi
           export TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           [[ "$(python "$SCRIPTS/verify.py" base.apk stock)" == "$TARGET" ]]
           echo "version=$TARGET" >> "$GITHUB_OUTPUT"
@@ -81,7 +112,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install downloader and run regression tests
+      - name: Install hash-locked build dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/photos"
           source "$RUNNER_TEMP/photos/bin/activate"
@@ -141,51 +172,49 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  device:
+  kazexor:
     needs: candidate
-    if: ${{ !cancelled() && needs.candidate.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [35, 36, 37]
-        provider: [kazexor, kasimeka, devanced]
-    env:
-      EXPECTED: ${{ needs.candidate.outputs[matrix.provider] }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.EXPECTED != ''
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: env.EXPECTED != ''
-        with:
-          name: unsigned-${{ matrix.provider }}
-      - name: Install and launch on API ${{ matrix.api }} without an account
-        if: env.EXPECTED != ''
-        env:
-          API_LEVEL: ${{ matrix.api }}
-        run: |
-          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
-          echo "$EXPECTED  aligned.apk" | sha256sum -c
-          bash .github/updates/device.sh
+    if: ${{ !cancelled() && needs.candidate.outputs.kazexor != '' }}
+    uses: ./.github/workflows/provider-device.yml
+    with:
+      provider: kazexor
+      digest: ${{ needs.candidate.outputs.kazexor }}
+
+  kasimeka:
+    needs: candidate
+    if: ${{ !cancelled() && needs.candidate.outputs.kasimeka != '' }}
+    uses: ./.github/workflows/provider-device.yml
+    with:
+      provider: kasimeka
+      digest: ${{ needs.candidate.outputs.kasimeka }}
+
+  devanced:
+    needs: candidate
+    if: ${{ !cancelled() && needs.candidate.outputs.devanced != '' }}
+    uses: ./.github/workflows/provider-device.yml
+    with:
+      provider: devanced
+      digest: ${{ needs.candidate.outputs.devanced }}
 
   decision:
-    needs: [versions, candidate, device]
+    needs: [versions, candidate, kazexor, kasimeka, devanced]
     if: ${{ !cancelled() && needs.versions.outputs.candidate != '' }}
     runs-on: ubuntu-24.04
+    outputs:
+      provider: ${{ steps.pick.outputs.provider }}
+      digest: ${{ steps.pick.outputs.digest }}
     env:
-      TESTS: ${{ needs.device.result }}
-      KAZEXOR: ${{ needs.candidate.outputs.kazexor }}
-      KASIMEKA: ${{ needs.candidate.outputs.kasimeka }}
-      DEVANCED: ${{ needs.candidate.outputs.devanced }}
+      KAZEXOR: ${{ needs.kazexor.result == 'success' && needs.candidate.outputs.kazexor || '' }}
+      KASIMEKA: ${{ needs.kasimeka.result == 'success' && needs.candidate.outputs.kasimeka || '' }}
+      DEVANCED: ${{ needs.devanced.result == 'success' && needs.candidate.outputs.devanced || '' }}
     steps:
-      - run: |
-          [[ "$TESTS" == success ]]
+      - id: pick
+        run: |
           for provider in KAZEXOR KASIMEKA DEVANCED; do
             if [[ "${!provider}" =~ ^[a-f0-9]{64}$ ]]; then
               echo "Preferred compatible provider: $provider" >> "$GITHUB_STEP_SUMMARY"
+              echo "provider=${provider,,}" >> "$GITHUB_OUTPUT"
+              echo "digest=${!provider}" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
