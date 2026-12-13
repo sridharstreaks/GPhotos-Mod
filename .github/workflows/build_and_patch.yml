@@ -45,7 +45,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/photos"
           source "$RUNNER_TEMP/photos/bin/activate"
-          pip install -r requirements.txt
+          pip install --only-binary=:all: -r requirements.txt
           python -m playwright install chromium
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
           python -m unittest discover -s "$SCRIPTS"
@@ -89,7 +89,7 @@ jobs:
             --unsigned -o patched.apk base.apk
           python "$SCRIPTS/repack_apk.py" patched.apk branded.apk
           "$TOOLS/zipalign" -P 16 4 branded.apk aligned.apk
-          [[ "$(python "$SCRIPTS/verify.py" aligned.apk unsigned)" == "$VERSION" ]]
+          [[ "$(python "$SCRIPTS/verify.py" aligned.apk unsigned base.apk)" == "$VERSION" ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
@@ -142,6 +142,8 @@ jobs:
           out="streaks-gphotos-v$VERSION.apk"
           "$TOOLS/apksigner" sign --ks "$ks" --ks-pass env:KEYSTORE_PASS --key-pass env:KEY_PASS \
             --ks-key-alias "${KEYSTORE_ALIAS:-gphotosmod}" --out "$out" aligned.apk
+          unset KEYSTORE_PASS KEY_PASS KEYSTORE_ALIAS
+          rm -f "$ks"
           [[ "$(python3 "$SCRIPTS/verify.py" "$out" signed)" == "$VERSION" ]]
           "$TOOLS/zipalign" -c -P 16 4 "$out"
           sha256sum "$out" > SHA256SUMS

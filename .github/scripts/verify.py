@@ -72,7 +72,31 @@ def launcher_files(path, names):
     return targets
 
 
-def verify(path, mode):
+BLOCKED = {'android.permission.MANAGE_EXTERNAL_STORAGE',
+           'android.permission.REQUEST_INSTALL_PACKAGES'}
+
+
+def permissions(sdk, path):
+    report = subprocess.check_output([sdk/'aapt', 'dump', 'permissions', path], text=True)
+    names = set(re.findall(r"uses-permission[^:]*: name='([^']+)'", report))
+    if 'android.permission.INTERNET' not in names:
+        raise ValueError('Could not verify Android permissions')
+    return names
+
+
+def check_permissions(sdk, path, base=None):
+    names = permissions(sdk, path)
+    if names & BLOCKED:
+        raise ValueError(f'Forbidden permissions: {names & BLOCKED}')
+    if base:
+        added = {p for p in names - permissions(sdk, base) if p.startswith('android.permission.')}
+        print('Added platform permissions:', sorted(added), file=sys.stderr)
+        if added - {'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC'}:
+            raise ValueError('Unexpected platform permissions')
+    print('Verified platform permissions:', sorted(p for p in names if p.startswith('android.permission.')), file=sys.stderr)
+
+
+def verify(path, mode, base=None):
     sdk = Path(os.environ['TOOLS'])
     stock = mode == 'stock'
     if mode != "unsigned":
@@ -84,6 +108,7 @@ def verify(path, mode):
         if len(set(names)) != len(names) or not {'AndroidManifest.xml','classes.dex','resources.arsc'} <= set(names):
             raise ValueError('Duplicate or missing APK entries')
         if not stock:
+            check_permissions(sdk, path, base)
             if apk.getinfo('resources.arsc').compress_type != zipfile.ZIP_STORED:
                 raise ValueError('Compressed resources')
             targets = launcher_files(path, names)
@@ -95,4 +120,4 @@ def verify(path, mode):
 
 
 if __name__ == '__main__':
-    print(verify(sys.argv[1], sys.argv[2]))
+    print(verify(*sys.argv[1:]))

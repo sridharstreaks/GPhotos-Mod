@@ -27,7 +27,7 @@ Use the existing release key in Settings → Secrets and variables → Actions. 
 
 The signing job uses a separate runner and requires a persistent key. Android updates need the same signing identity. If an older build used a disposable key, preserve local data before considering a reinstall. Verify the APK with `sha256sum -c SHA256SUMS` and compare `apksigner verify --print-certs` with a trusted previous build.
 
-Use a compatible GmsCore installation for sign-in. Test alongside stock Photos with a noncritical account and a small backed-up photo set. Check launch, sign-in, local access, uploads, restore and update installation. The bundle includes a modified backup profile, storage tools and AMOLED theme. Account behavior and storage policies can change. Keep independent backups before using any offload or duplicate removal functions. The workflow checks file identity and integrity. It cannot establish that third-party code is safe for personal photos.
+The build removes all-files access and package installation requests. Bulk file operations may be limited. Update via GitHub Releases. Use a compatible GmsCore installation for sign-in. Test alongside stock Photos with a noncritical account and a small backed-up photo set. Check launch, sign-in, local access, uploads, restore and update installation. The bundle includes a modified backup profile, storage tools and AMOLED theme. Account behavior and storage policies can change. Keep independent backups before using any offload or duplicate removal functions. The workflow checks file identity and integrity. It cannot establish that third-party code is safe for personal photos.
 
 ## Maintenance
 

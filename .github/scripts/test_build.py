@@ -69,9 +69,11 @@ class BuildTests(unittest.TestCase):
                                  'product_logo_photos_2025_launcher_color_48',
                                  'product_logo_photos_2025_round_launcher_color_48']:
                         apk.writestr(f'res/mipmap-{density}/{icon}.png', buf.getvalue())
-            repack_apk(src, dst)
+            with patch('repack_apk.restrict_manifest', side_effect=lambda data: data):
+                repack_apk(src, dst)
             with zipfile.ZipFile(dst) as apk:
                 self.assertNotIn('META-INF/OLD.SF', apk.namelist())
             info = f"package: name='{MOD}' versionCode='1' versionName='8.3.0.123'\napplication-label:'streaks-gphotos'"
+            info += "\nuses-permission: name='android.permission.INTERNET'"
             with patch.dict('os.environ', TOOLS=tmp), patch('subprocess.check_output', return_value=info):
                 self.assertEqual(verify(dst, 'unsigned'), '8.3.0.123')
