@@ -15,13 +15,31 @@ rm -f "$tmp/test.p12"
 "$tools/apksigner" verify "$tmp/test.apk"
 image='system-images;android-35;default;x86_64'
 sdkmanager --install 'emulator' "$image" > "$tmp/sdk.log" || { tail -20 "$tmp/sdk.log"; exit 1; }
-echo no | avdmanager create avd -n photos -k "$image" --force
+export ANDROID_AVD_HOME="$tmp/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd -n photos -k "$image" --force -p "$ANDROID_AVD_HOME/photos.avd"
+printf 'avd.ini.encoding=UTF-8\npath=%s/photos.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/photos.ini"
+test -s "$ANDROID_AVD_HOME/photos.avd/config.ini"
+emulator -list-avds
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 emulator -avd photos -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 -partition-size 4096 >"$tmp/boot.log" 2>&1 &
-timeout 270 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 3; done' || { tail -25 "$tmp/boot.log"; exit 1; }
+pid=$!
+for attempt in {1..90}; do
+  kill -0 "$pid" 2>/dev/null || { tail -35 "$tmp/boot.log"; exit 1; }
+  if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; then break; fi
+  sleep 3
+done
+[[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]] || { tail -35 "$tmp/boot.log"; exit 1; }
 adb shell input keyevent 82
+curl -fsSL --retry 3 --proto '=https' -o "$tmp/gms.apk" \
+  https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-signed.apk
+echo "62119f040d629a9cd3225f280649a464936730c6466cafb5b9dd5ded14269a65  $tmp/gms.apk" | sha256sum -c
+"$tools/apksigner" verify "$tmp/gms.apk"
+adb install "$tmp/gms.apk"
+adb shell pm path app.revanced.android.gms
 adb install "$tmp/test.apk"
 adb shell pm path "$pkg"
+uid=$(adb shell pm list packages -U "$pkg" | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -1)
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | tee "$tmp/start"
 grep -q 'Status: ok' "$tmp/start"
@@ -31,6 +49,15 @@ if grep -Fq "$pkg" "$tmp/crash"; then
   head -30 "$tmp/crash"
   exit 1
 fi
-adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -4 || true
+adb shell dumpsys activity activities > "$tmp/activities"
+grep -E 'mResumedActivity|topResumedActivity' "$tmp/activities" | tee "$tmp/foreground"
+grep -Fq "$pkg/" "$tmp/foreground" || { echo "Photos did not stay in the foreground"; exit 1; }
 adb shell pidof "$pkg"
+# Collect only the test app's aggregate UID counters on this fresh emulator.
+if [[ "$uid" =~ ^[0-9]+$ ]]; then
+  adb shell dumpsys netstats --poll >/dev/null || true
+  adb shell dumpsys netstats detail > "$tmp/netstats" || true
+  awk -v uid="$uid" '/uid=/ {match_uid = index($0, "uid=" uid " ") > 0}
+    match_uid && /rb=|rxBytes=/ {print substr($0,1,180)}' "$tmp/netstats" | head -10 || true
+fi
 echo 'Android 15 installation and launcher smoke test passed without sign-in.' >> "$GITHUB_STEP_SUMMARY"
