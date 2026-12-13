@@ -54,3 +54,13 @@ class Policy(unittest.TestCase):
             with self.assertRaises(ValueError):
                 provider.check_applied('devanced', text)
         provider.check_applied('devanced', log + '\nINFO: Applied: Spoof features')
+
+    @patch('check.release')
+    def test_fallback(self, release):
+        release.return_value = '8.3.0.1032258758-r2'
+        self.assertEqual(check.fallback(), '8.4.0.1038368332')
+        release.return_value = '8.10.0.111-r2'
+        self.assertEqual(check.fallback(), '8.10.0.111')
+        release.return_value = 'latest'
+        with self.assertRaises(ValueError):
+            check.fallback()

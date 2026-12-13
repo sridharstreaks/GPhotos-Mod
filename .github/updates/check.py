@@ -83,6 +83,16 @@ def retry(reader):
             time.sleep(5 * (attempt + 1))
 
 
+def fallback():
+    # The tested floor can be reused if discovery is unavailable. Still check
+    # Google certificates, version code, all provider pins and all device gates.
+    live = release('sridharstreaks/GPhotos-Mod').split('-r')[0]
+    tested = '8.4.0.1038368332'
+    if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){3}', live):
+        raise ValueError('Invalid published version')
+    return max((live, tested), key=lambda v: tuple(map(int, v.split('.'))))
+
+
 def main():
     readers = {
         'Community patches': lambda: release('kasimeka/morphe-patches'),
@@ -94,8 +104,16 @@ def main():
     failed = False
     for name, pin in pins().items():
         try:
-            version = retry(readers[name])
-            status = compare(pin, version)
+            try:
+                version = retry(readers[name])
+                status = compare(pin, version)
+            except Exception:
+                if name != 'Google Photos' or os.getenv('ALLOW_TESTED_FALLBACK') != 'true':
+                    raise
+                version = fallback()
+                status = 'Review'
+                print('::warning::Photos discovery unavailable. Using last tested version. Latest is unknown.')
+                lines.append('| Photos catalog | — | Unknown | Retry next run |')
             if status == 'Review':
                 if name == 'Google Photos' and 'GITHUB_OUTPUT' in os.environ:
                     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:

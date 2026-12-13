@@ -23,13 +23,17 @@ The [release run](https://github.com/sridharstreaks/GPhotos-Mod/actions/runs/491
 
 The APK passed installation and launch checks on Android 15, 16 and 17. The public file matches the signed APK tested on Android 17. The emulator reports contained no readable DNS questions. A lack of names does not imply a lack of network traffic.
 
+## Sign-in and account safety
+
+Use the standard [ReVanced GmsCore release](https://github.com/ReVanced/GmsCore/releases/tag/v0.3.13.2.250932), package `app.revanced.android.gms`. The tested APK SHA-256 is `62119f040d629a9cd3225f280649a464936730c6466cafb5b9dd5ded14269a65`. Install it separately and keep Play Protect enabled. The emulator verifies a GmsCore reference and account authenticator registration. It never enters credentials or uploads media. Test sign-in, a disposable upload and restore with a noncritical account. Check quota independently. Google may change eligibility or restrict modified clients.
+
 ## Administrator setup
 
 The workflow targets the `apk-signing` environment. Naming an environment in YAML does not restrict a repository secret. Until the migration below, anyone able to change a workflow may be able to misuse the repository signing key.
 
 1. Review [protect.sh](.github/security/protect.sh). On a trusted computer authenticated to GitHub CLI as the repository administrator, run `bash .github/security/protect.sh`. It targets this repository only. It creates a pull-request rule for main with zero required approvals, blocks force pushes and deletion, and configures an empty signing environment to accept the main branch only. It does not replace existing rules or configure accounts. Confirm the result in [Rulesets](https://github.com/sridharstreaks/GPhotos-Mod/settings/rules) and [Environments](https://github.com/sridharstreaks/GPhotos-Mod/settings/environments). The same settings can be applied directly in those screens.
 2. In Environments → apk-signing, verify that only the main branch can deploy. Add the exact backed-up STREAKS_SIGNING_KEY as an environment secret. Do not generate a new key. A same-named environment secret takes precedence during the signing job.
-3. Run the standard weekly workflow on main. Verify the signed artifact certificate matches the pin. Only then remove the same-named **repository** secret from [Actions secrets](https://github.com/sridharstreaks/GPhotos-Mod/settings/secrets/actions). Retain the offline backup and run once more.
+3. Run the weekly workflow on main with **automatic** disabled to test the signing key even when there is no upgrade. Verify the signed artifact certificate matches the pin. Only then remove the same-named **repository** secret from [Actions secrets](https://github.com/sridharstreaks/GPhotos-Mod/settings/secrets/actions). Retain the offline backup and run once more.
 4. Keep write access limited and enable two-factor authentication. Zero approvals suits a solo repository. For shared ownership, add independent review of workflow changes. An environment reviewer would introduce a weekly manual approval.
 
 ## Checks and limits
@@ -37,7 +41,7 @@ The workflow targets the `apk-signing` environment. Naming an environment in YAM
 - [CodeQL](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/codeql.yml) scans Actions, Python and Java in the repository. No-build Java analysis does not cover Kotlin or the third-party binary. Check run summaries and the Security tab. Findings are reported separately from the APK release.
 - [Source comparison](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/source-check.yml) uses an isolated runner with read-only repository and package access. It builds the pinned upstream commit without release credentials and compares archive contents on a second runner. Review different files before changing pins. Keep the CLI, upstream patch, Android package and certificate pins under review together.
 - Android 15 and 16 launch a disposable test copy. Android 17 launches the signed artifact. No account is used. DNS summaries cover the emulator during startup, including Android and GmsCore. Raw captures remain on the temporary runner. Unrecognized names prompt review. Cached responses, encrypted DNS, IP-only traffic and activity after sign-in may be invisible.
-- The weekly APK remains pinned until reviewed. Existing tags are not overwritten. A successful test run with no signing key publishes nothing.
+- Automatic Photos upgrades use pinned providers and tools. The legacy 8.3 rebuild is the only path that performs the source comparison above. Normal candidates check the published patch bundle SHA-256. Kazexor and De-Vanced also require the upstream release workflow attestation. These checks establish provenance and integrity, not code safety. Existing tags are preserved. A successful test run with no signing key publishes nothing.
 
 ## Release recovery
 

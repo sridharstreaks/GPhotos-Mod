@@ -56,6 +56,7 @@ jobs:
       - name: Compare release pins with upstream
         id: scan
         env:
+          ALLOW_TESTED_FALLBACK: "true"
           GH_TOKEN: ${{ github.token }}
         run: python .github/updates/check.py
       - id: cached
