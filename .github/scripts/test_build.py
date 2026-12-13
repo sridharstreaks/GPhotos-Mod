@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 from download_apk import _validate_direct_url, select
 from repack_apk import repack_apk
-from verify import GOOGLE_CERT, MOD, STOCK, identity, signer, verify
+from verify import GOOGLE_CERT, GOOGLE_ROTATED, MOD, STOCK, identity, signer, verify
 
 
 class BuildTests(unittest.TestCase):
@@ -39,7 +39,15 @@ class BuildTests(unittest.TestCase):
         report = 'Signer #1 certificate SHA-256 digest: ' + GOOGLE_CERT + '\n'
         self.assertEqual(signer(report), GOOGLE_CERT)
         with self.assertRaises(ValueError):
-            signer(report * 2)
+            signer(report + report.replace(GOOGLE_CERT, '0' * 64))
+
+    def test_android37_rotation(self):
+        report = (f'V3.1 Signer: (minSdkVersion=33, maxSdkVersion=2147483647) certificate SHA-256 digest: {GOOGLE_ROTATED}\n'
+                  f'V3.0 Signer: (minSdkVersion=24, maxSdkVersion=32) certificate SHA-256 digest: {GOOGLE_CERT}\n'
+                  f'Source Stamp Signer: certificate SHA-256 digest: {"1" * 64}\n')
+        self.assertIn(GOOGLE_ROTATED, signer(report, stock=True))
+        with self.assertRaises(ValueError):
+            signer(report.replace(GOOGLE_ROTATED, '0' * 64), stock=True)
 
     def test_identity(self):
         line = f"package: name='{STOCK}' versionCode='1' versionName='8.3.0.123'"

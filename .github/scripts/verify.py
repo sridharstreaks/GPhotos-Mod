@@ -22,20 +22,33 @@ def identity(badging, stock):
     return package[2]
 
 
-def signer(report):
-    certs = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$', report, re.M)
-    if len(certs) != 1:
-        raise ValueError("Expected exactly one APK signer")
-    return certs[0].lower()
+GOOGLE_ROTATED = '5aad2bee6db95d17e05a08d7d1e64c10a1511879154483916b6ae6c7fd9cb0c6'
+
+
+def signer(report, stock=False):
+    # SDK 37 reports one certificate per signature scheme and SDK range.
+    # Source stamps identify the distributor, not the installed application's key.
+    certs = []
+    for line in report.splitlines():
+        if 'certificate SHA-256 digest:' not in line or line.strip().startswith('Source Stamp'):
+            continue
+        match = re.fullmatch(r'(?:V[0-9.]+ )?Signer[^\n]*? certificate SHA-256 digest: ([0-9a-fA-F]{64})', line.strip())
+        if not match:
+            raise ValueError('Unexpected signer report')
+        certs.append(match[1].lower())
+    if stock:
+        if GOOGLE_CERT not in certs or set(certs) - {GOOGLE_CERT, GOOGLE_ROTATED}:
+            raise ValueError('Unexpected Google Photos certificate')
+    elif len(set(certs)) != 1:
+        raise ValueError('Expected one release key')
+    return ', '.join(sorted(set(certs)))
 
 
 def verify(path, mode):
     sdk = Path(os.environ['TOOLS'])
     stock = mode == 'stock'
     if mode != "unsigned":
-        cert = signer(subprocess.check_output([sdk/'apksigner', 'verify', '--print-certs', path], text=True))
-        if stock and cert != GOOGLE_CERT:
-            raise ValueError("Unexpected Google Photos certificate")
+        cert = signer(subprocess.check_output([sdk/'apksigner', 'verify', '--print-certs', path], text=True), stock)
         print("Certificate SHA-256:", cert, file=sys.stderr)
     version = identity(subprocess.check_output([sdk/'aapt', 'dump', 'badging', path], text=True), stock)
     with zipfile.ZipFile(path) as apk:
