@@ -23,8 +23,11 @@ def identity(badging, stock):
 
 
 def signer(report):
-    certs = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$', report, re.M)
+    certs = re.findall(r'^\s*Signer[^\n]*? certificate SHA-256 digest:\s*([0-9a-f]{64})\s*$',
+                       report, re.M | re.I)
     if len(certs) != 1:
+        print("Signer diagnostics:", [line for line in report.splitlines()
+                                      if 'SHA-256' in line], file=sys.stderr)
         raise ValueError("Expected exactly one APK signer")
     return certs[0].lower()
 
