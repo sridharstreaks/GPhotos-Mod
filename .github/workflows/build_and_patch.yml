@@ -189,8 +189,26 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-  release:
+  android17:
     needs: [build, sign]
+    if: needs.sign.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.extras && 'signed-extras' || 'signed' }}
+      - name: Verify the exact signed APK and launch it on Android 17
+        env:
+          API_LEVEL: '37'
+          SIGNED_APK: streaks-gphotos-v${{ needs.build.outputs.version }}.apk
+        run: bash "$SCRIPTS/smoke.sh"
+
+  release:
+    needs: [build, sign, android17]
     if: needs.sign.outputs.signed == 'true' && !inputs.extras
     runs-on: ubuntu-24.04
     timeout-minutes: 10

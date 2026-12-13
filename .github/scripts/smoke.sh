@@ -18,19 +18,51 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
-export TEST_PASS=$(openssl rand -hex 24)
-keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Disposable test" \
-  -keystore "$tmp/test.p12" -storetype PKCS12 -storepass:env TEST_PASS
-"$tools/apksigner" sign --ks "$tmp/test.p12" --ks-pass env:TEST_PASS --out "$tmp/test.apk" aligned.apk
-unset TEST_PASS
-rm -f "$tmp/test.p12"
-"$tools/apksigner" verify "$tmp/test.apk"
-image='system-images;android-35;default;x86_64'
+api=${API_LEVEL:-35}
+case "$api" in
+  35) android=15 ;;
+  37) android=17 ;;
+  *) echo "Unsupported API $api"; exit 1 ;;
+esac
+if [[ -n "${SIGNED_APK:-}" ]]; then
+  apk=$SIGNED_APK
+  sha256sum -c SHA256SUMS
+  "$tools/apksigner" verify --print-certs "$apk" > "$tmp/signer.txt"
+  diff -u SIGNER.txt "$tmp/signer.txt"
+  grep 'certificate SHA-256 digest:' "$tmp/signer.txt"
+  sha256sum "$apk"
+else
+  apk="$tmp/test.apk"
+  export TEST_PASS=$(openssl rand -hex 24)
+  keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Disposable test" \
+    -keystore "$tmp/test.p12" -storetype PKCS12 -storepass:env TEST_PASS
+  "$tools/apksigner" sign --ks "$tmp/test.p12" --ks-pass env:TEST_PASS --out "$tmp/test.apk" aligned.apk
+  unset TEST_PASS
+  rm -f "$tmp/test.p12"
+  "$tools/apksigner" verify "$tmp/test.apk"
+fi
+sdkmanager --list > "$tmp/packages"
+image=''
+for flavor in default google_apis; do
+  for level in "$api" "$api.0"; do
+    candidate="system-images;android-$level;$flavor;x86_64"
+    if awk '{print $1}' "$tmp/packages" | grep -Fx "$candidate" >/dev/null; then
+      image=$candidate
+      break 2
+    fi
+  done
+done
+if [[ -z "$image" ]]; then
+  grep "system-images;android-$api" "$tmp/packages" || true
+  echo "Missing Android $android x86_64 image"
+  exit 1
+fi
+echo "Installing $image"
 sdkmanager --install 'emulator' "$image" > "$tmp/sdk.log" || { tail -20 "$tmp/sdk.log"; exit 1; }
 export ANDROID_AVD_HOME="$tmp/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | avdmanager create avd -n photos -k "$image" --force -p "$ANDROID_AVD_HOME/photos.avd"
-printf 'avd.ini.encoding=UTF-8\npath=%s/photos.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/photos.ini"
+printf 'avd.ini.encoding=UTF-8\npath=%s/photos.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$api" > "$ANDROID_AVD_HOME/photos.ini"
 test -s "$ANDROID_AVD_HOME/photos.avd/config.ini"
 emulator -list-avds
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -42,6 +74,10 @@ for attempt in {1..90}; do
   sleep 3
 done
 [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]] || { tail -35 "$tmp/boot.log"; exit 1; }
+actual_api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+actual_release=$(adb shell getprop ro.build.version.release | tr -d '\r')
+echo "Booted Android $actual_release (API $actual_api)"
+[[ "$actual_api" == "$api" && "$actual_release" == "$android" ]]
 adb shell input keyevent 82
 curl -fsSL --retry 3 --proto '=https' -o "$tmp/gms.apk" \
   https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-signed.apk
@@ -49,7 +85,7 @@ echo "62119f040d629a9cd3225f280649a464936730c6466cafb5b9dd5ded14269a65  $tmp/gms
 "$tools/apksigner" verify "$tmp/gms.apk"
 adb install "$tmp/gms.apk"
 adb shell pm path app.revanced.android.gms
-adb install "$tmp/test.apk"
+adb install "$apk"
 adb shell pm path "$pkg"
 uid=$(adb shell pm list packages -U "$pkg" | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | head -1)
 adb logcat -c
@@ -78,4 +114,4 @@ if [[ "$uid" =~ ^[0-9]+$ ]]; then
   awk -v uid="$uid" '/uid=/ {match_uid = index($0, "uid=" uid " ") > 0}
     match_uid && /rb=|rxBytes=/ {print substr($0,1,180)}' "$tmp/netstats" | head -10 || true
 fi
-echo 'Android 15 installation and launcher smoke test passed without sign-in.' >> "$GITHUB_STEP_SUMMARY"
+echo "Android $android (API $actual_api) installation and launcher smoke test passed without sign-in." >> "$GITHUB_STEP_SUMMARY"
