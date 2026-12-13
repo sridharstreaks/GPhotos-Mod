@@ -5,7 +5,19 @@ pkg=app.morphe.android.apps.photos
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 tools="$ANDROID_HOME/build-tools/37.0.0"
 tmp=$(mktemp -d)
-trap 'adb emu kill >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+cleanup() {
+  if [[ -n "${pid:-}" ]]; then
+    adb emu kill >/dev/null 2>&1 || true
+    for attempt in {1..20}; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 export TEST_PASS=$(openssl rand -hex 24)
 keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Disposable test" \
   -keystore "$tmp/test.p12" -storetype PKCS12 -storepass:env TEST_PASS

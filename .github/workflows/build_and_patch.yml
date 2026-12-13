@@ -55,6 +55,13 @@ jobs:
           echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
           python -m unittest discover -s "$SCRIPTS"
           echo "TOOLS=$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_ENV"
+      - name: Reuse the pinned public APK when available
+        if: ${{ !inputs.trial && !inputs.direct_apk_url }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: base.apk
+          key: photos-base-${{ env.SUPPORTED }}-6203a00dc8ddb37a
+          enableCrossOsArchive: false
       - name: Download and authenticate Google Photos
         id: base
         env:
@@ -63,7 +70,9 @@ jobs:
         run: |
           target="$SUPPORTED"
           if [[ "$TRIAL" == true ]]; then target=""; fi
-          python "$SCRIPTS/download_apk.py" --version "$target" --direct-url "$DIRECT"
+          if [[ -z "$target" || -n "$DIRECT" || ! -f base.apk ]]; then
+            python "$SCRIPTS/download_apk.py" --version "$target" --direct-url "$DIRECT"
+          fi
           if [[ -n "$target" ]]; then
             echo '6203a00dc8ddb37a4002207fa14fbcf259fd044c6ca6f3af7d86e2241446f031  base.apk' | sha256sum -c
           else
