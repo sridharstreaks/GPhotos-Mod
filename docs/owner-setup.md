@@ -1,6 +1,6 @@
 # Protect the weekly signing key
 
-These steps are for the repository owner. Anyone installing the app can go straight to the [download and verification guide](../README.md#install-or-update).
+These steps are for the repository owner. Anyone installing the app can go straight to the [download and verification guide](../README.md#download-and-install).
 
 Use a browser signed into the owner account. On a phone, switch to the desktop site if GitHub hides the sidebar. Keep the original private key backup available in your password manager. **Do not generate a replacement.** A different key would break updates for existing installations. Never send a key or a screenshot of its value to anyone.
 

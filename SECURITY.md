@@ -29,7 +29,7 @@ The APK passed installation and launch checks on Android 15, 16 and 17. The publ
 
 ## Sign-in and account safety
 
-Use the standard [ReVanced GmsCore release](https://github.com/ReVanced/GmsCore/releases/tag/v0.3.13.2.250932), package `app.revanced.android.gms`. The tested APK SHA-256 is `62119f040d629a9cd3225f280649a464936730c6466cafb5b9dd5ded14269a65`. Install it separately and keep Play Protect enabled. The emulator verifies a GmsCore reference and account authenticator registration. It never enters credentials or uploads media. Test sign-in, a disposable upload and restore with a noncritical account. Check quota independently. Google may change eligibility or restrict modified clients.
+The automated tests use the standard [ReVanced GmsCore release](https://github.com/ReVanced/GmsCore/releases/tag/v0.3.13.2.250932), package `app.revanced.android.gms`. The tested APK SHA-256 is `62119f040d629a9cd3225f280649a464936730c6466cafb5b9dd5ded14269a65`. The [Morphe MicroG-RE project](https://github.com/MorpheApp/MicroG-RE#readme) lists the same package ID and publishes its own signing fingerprint. The APK hash above applies only to the tested ReVanced file. We have not run these emulator checks with MicroG-RE. Choose one provider and keep Play Protect enabled. The emulator verifies a GmsCore reference and account authenticator registration. It never enters credentials or uploads media. Test sign-in, a disposable upload and restore with a noncritical account. Check quota independently. Google may change eligibility or restrict modified clients.
 
 ## Administrator setup
 
