@@ -32,7 +32,6 @@ jobs:
       packages: read
     steps:
       - name: Bind the approved repository and exact stable tag before checkout
-        id: origin
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ inputs.repository }}
@@ -47,19 +46,17 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$COMMIT" =~ ^[a-f0-9]{40}$ ]]
           verified=$(gh api "repos/$REPO/commits/v$VERSION" --jq .sha)
           [[ "$verified" == "$COMMIT" ]]
-          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
-          echo "commit=$verified" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ steps.origin.outputs.repo }}
-          ref: ${{ steps.origin.outputs.commit }}
-          persist-credentials: false
+          git init -q upstream
+          git -C upstream fetch --depth=1 --no-tags "https://github.com/$REPO.git" "$verified"
+          [[ "$(git -C upstream rev-parse FETCH_HEAD)" == "$verified" ]]
+          git -C upstream checkout --detach "$verified"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '21'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
       - name: Compile without signing or publication access
+        working-directory: upstream
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -76,7 +73,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rebuilt-${{ inputs.label }}
-          path: patches/build/libs/*.mpp
+          path: upstream/patches/build/libs/*.mpp
           retention-days: 1
           if-no-files-found: error
   compare:
