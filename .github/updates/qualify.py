@@ -18,6 +18,24 @@ def from_tag(tag):
     return tag.split('-r')[0][1:]
 
 
+def next_tag(target, provider, patch, old, testing=False):
+    current = from_tag(old['tag_name'])
+    if version(target) < version(current):
+        raise ValueError('Refusing downgrade')
+    pin = PROVIDERS[provider]
+    if len(version(patch)) != 3 or version(patch) < version(pin['version']):
+        raise ValueError('Unexpected patch version')
+    prior = re.search(re.escape("https://github.com/" + pin["repo"]) + r" v([0-9]+\.[0-9]+\.[0-9]+)\b",old.get('body') or '')
+    if prior and version(patch) < version(prior[1]):
+        raise ValueError('Refusing patch rollback')
+    if version(target) > version(current):
+        return 'v' + target
+    if not testing and (not prior or version(patch) <= version(prior[1])):
+        return None
+    revision = int(old['tag_name'].partition('-r')[2] or '1')
+    return f'v{target}-r{revision+1}'
+
+
 def check():
     target = os.environ['VERSION']
     provider = os.environ['PROVIDER']
@@ -34,18 +52,20 @@ def check():
     check_gms('aligned.apk')
     old = latest('sridharstreaks/GPhotos-Mod')
     current = from_tag(old['tag_name'])
-    if version(target) < version(current):
-        raise ValueError('Refusing downgrade')
-    if version(target) == version(current):
+    tag = next_tag(target, provider, os.environ['PATCH_VERSION'], old, os.environ.get('TEST_ONLY') == 'true')
+    if tag is None:
         print('Current version already published')
         return
     name = f'streaks-gphotos-v{current}.apk'
     subprocess.run(['gh','release','download',old['tag_name'],'-p',name,'-O','previous.apk'],check=True)
     if verify('previous.apk','release') != current:
         raise ValueError('Unrecognized previous APK')
-    if int(after.attrib[ANDROID+'versionCode']) <= int(manifest('previous.apk').attrib[ANDROID+'versionCode']):
+    candidate_code = int(after.attrib[ANDROID+'versionCode'])
+    previous_code = int(manifest('previous.apk').attrib[ANDROID+'versionCode'])
+    if candidate_code < previous_code or (target != current and candidate_code == previous_code):
         raise ValueError('Android version code did not increase')
     with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+        print('tag='+tag,file=out)
         print('ready=true',file=out)
         print('previous='+old['tag_name'],file=out)
 

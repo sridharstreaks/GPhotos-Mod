@@ -4,6 +4,7 @@ on:
     - cron: '37 20 * * 6'
   workflow_dispatch:
 permissions:
+  packages: read
   actions: read
   contents: read
   attestations: read
@@ -12,3 +13,43 @@ jobs:
     uses: ./.github/workflows/updates.yml
     with:
       preview: true
+  resolve:
+    needs: preview
+    if: needs.preview.outputs.provider == 'kazexor' || needs.preview.outputs.provider == 'devanced'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      repository: ${{ steps.pin.outputs.repository }}
+      commit: ${{ steps.pin.outputs.commit }}
+      version: ${{ steps.pin.outputs.version }}
+      digest: ${{ steps.pin.outputs.digest }}
+      proof: ${{ steps.pin.outputs.proof }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGES: ${{ needs.preview.outputs.changes }}
+          SELECTED: ${{ needs.preview.outputs.provider }}
+          PHOTOS: ${{ needs.preview.outputs.version }}
+          MODE: source
+        run: python3 .github/updates/promotion.py
+  source:
+    needs: resolve
+    uses: ./.github/workflows/provider-source.yml
+    with:
+      repository: ${{ needs.resolve.outputs.repository }}
+      commit: ${{ needs.resolve.outputs.commit }}
+      label: next
+      version: ${{ needs.resolve.outputs.version }}
+      digest: ${{ needs.resolve.outputs.digest }}
+  qualified:
+    name: ${{ needs.resolve.outputs.proof }}
+    needs: [resolve, source]
+    if: github.ref == 'refs/heads/main' && needs.source.outputs.verified != '' && needs.source.outputs.verified == needs.resolve.outputs.digest
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: echo "Source comparison, compatibility and device checks passed." >> "$GITHUB_STEP_SUMMARY"

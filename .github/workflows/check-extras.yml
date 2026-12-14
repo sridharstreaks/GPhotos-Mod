@@ -1,14 +1,37 @@
-name: Validate current Photos extras
+name: Regression checks and optional extras validation
 on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
   push:
     branches: [automation/current-photos]
     paths: ['.github/workflows/check-extras.yml']
 permissions:
   contents: read
-  actions: read
-  attestations: read
 jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test builds, release policy and signing setup with disposable data
+        run: |
+          python3 -m venv "$RUNNER_TEMP/test"
+          source "$RUNNER_TEMP/test/bin/activate"
+          pip install --only-binary=:all: --require-hashes -r requirements.txt
+          python -m playwright install chromium
+          python -m unittest discover -s .github/scripts
+          python -m unittest discover -s .github/security
+          python -m unittest discover -s .github/updates
   check:
+    needs: tests
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
     uses: ./.github/workflows/updates.yml
     with:
       extras: true

@@ -8,18 +8,15 @@ on:
   workflow_dispatch:
     inputs:
       automatic:
-        description: Run provider selection and publish an eligible upgrade
+        description: Publish eligible upgrades (off produces a signed test artifact only)
         type: boolean
         default: true
-      direct_apk_url:
-        description: Optional direct APKMirror download (HTTPS)
-        type: string
       extras:
-        description: Include storage toolkit, AMOLED and timeline filters (separate artifact only)
+        description: Current Photos with AMOLED, folder filtering and storage tools (artifact only)
         type: boolean
         default: false
       trial:
-        description: Test latest Photos outside supported version (unsigned artifact only)
+        description: Run compatibility checks without signing or publishing
         type: boolean
         default: false
 
@@ -32,152 +29,27 @@ defaults:
   run:
     shell: bash
 env:
-  SUPPORTED: '8.3.0.1032258758'
   SCRIPTS: .github/scripts
 
 jobs:
   discover:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.automatic) && !inputs.extras && !inputs.trial && !inputs.direct_apk_url
     uses: ./.github/workflows/updates.yml
+    with:
+      extras: ${{ inputs.extras || false }}
     permissions:
       contents: read
       actions: read
       attestations: read
 
-  source:
-    if: github.event_name == 'workflow_dispatch' && (!inputs.automatic || inputs.extras || inputs.trial || inputs.direct_apk_url)
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/source-check.yml
-  build:
-    needs: source
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    outputs:
-      version: ${{ steps.base.outputs.version }}
-      digest: ${{ steps.patch.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install downloader and run regression tests
-        run: |
-          python3 -m venv "$RUNNER_TEMP/photos"
-          source "$RUNNER_TEMP/photos/bin/activate"
-          pip install --only-binary=:all: --require-hashes -r requirements.txt
-          python -m playwright install chromium
-          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
-          python -m unittest discover -s "$SCRIPTS"
-          python -m unittest discover -s .github/security
-          echo "TOOLS=$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_ENV"
-      - name: Reuse the pinned public APK when available
-        if: ${{ !inputs.trial && !inputs.direct_apk_url }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: base.apk
-          key: photos-base-${{ env.SUPPORTED }}-6203a00dc8ddb37a
-          enableCrossOsArchive: false
-      - name: Download and authenticate Google Photos
-        id: base
-        env:
-          DIRECT: ${{ inputs.direct_apk_url }}
-          TRIAL: ${{ inputs.trial }}
-        run: |
-          target="$SUPPORTED"
-          if [[ "$TRIAL" == true ]]; then target=""; fi
-          if [[ -z "$target" || -n "$DIRECT" || ! -f base.apk ]]; then
-            python "$SCRIPTS/download_apk.py" --version "$target" --direct-url "$DIRECT"
-          fi
-          if [[ -n "$target" ]]; then
-            echo '6203a00dc8ddb37a4002207fa14fbcf259fd044c6ca6f3af7d86e2241446f031  base.apk' | sha256sum -c
-          else
-            sha256sum base.apk
-          fi
-          version=$(python "$SCRIPTS/verify.py" base.apk stock)
-          [[ -z "$target" || "$version" == "$target" ]] || { echo "Expected $target, got $version"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Google Photos $version" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: verified-source
-      - name: Verify Morphe CLI and source bundle
-        env:
-          SOURCE_SHA: ${{ needs.source.outputs.sha }}
-        run: |
-          curl -fsSL --proto '=https' --retry 3 https://github.com/MorpheApp/morphe-desktop/releases/download/v2.7.0/morphe-desktop-2.7.0-all.jar -o cli.jar
-          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{64}$ ]]
-          echo "$SOURCE_SHA  verified.mpp" | sha256sum -c
-          sha256sum -c <<'EOF'
-          7d6a28a58bd772f80646f6c4aa3bf5fae7836ded0702705750a5bd5d6144b583  cli.jar
-          EOF
-      - name: Patch and apply custom launcher artwork
-        id: patch
-        env:
-          TRIAL: ${{ inputs.trial }}
-          VERSION: ${{ steps.base.outputs.version }}
-          EXTRAS: ${{ inputs.extras }}
-        run: |
-          flags=()
-          if [[ "$TRIAL" == true ]]; then flags+=(-f); fi
-          if [[ "$EXTRAS" == true ]]; then
-            flags+=(-e "Storage toolkit" -e "AMOLED dark theme" -e "Timeline folder filter")
-          fi
-          java -Xmx5g -jar cli.jar patch -p verified.mpp --exclusive "${flags[@]}" \
-            -e "GmsCore support" -Opackage-name=app.morphe.android.apps.photos \
-            -e "Unlimited backup" \
-            -e "Custom branding" "-Oapp-name=streaks-gphotos" -Ochange-icon=true \
-            --unsigned -o patched.apk base.apk
-          python "$SCRIPTS/repack_apk.py" patched.apk branded.apk
-          "$TOOLS/zipalign" -P 16 4 branded.apk aligned.apk
-          "$TOOLS/zipalign" -c -P 16 4 aligned.apk
-          python "$SCRIPTS/audit.py" base.apk aligned.apk
-          sha256sum aligned.apk >> "$GITHUB_STEP_SUMMARY"
-          echo "digest=$(sha256sum aligned.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          [[ "$(python "$SCRIPTS/verify.py" aligned.apk unsigned base.apk)" == "$VERSION" ]]
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unsigned
-          path: aligned.apk
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-  device:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [35, 36]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: unsigned
-      - name: Install and launch on API ${{ matrix.api }} without an account
-        env:
-          API_LEVEL: ${{ matrix.api }}
-          EXPECTED: ${{ needs.build.outputs.digest }}
-        run: |
-          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
-          echo "$EXPECTED  aligned.apk" | sha256sum -c
-          bash "$SCRIPTS/smoke.sh"
-
   prepare:
-    needs: [discover, build, device]
-    if: ${{ !cancelled() && !inputs.trial && github.ref == 'refs/heads/main' && ((needs.discover.result == 'success' && needs.discover.outputs.provider != '') || (needs.discover.result == 'skipped' && needs.build.result == 'success' && needs.device.result == 'success')) }}
+    needs: discover
+    if: ${{ !inputs.trial && github.ref == 'refs/heads/main' && needs.discover.result == 'success' && needs.discover.outputs.provider != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      tag: ${{ steps.check.outputs.tag }}
+      patch: ${{ needs.discover.outputs.patch }}
       previous: ${{ steps.check.outputs.previous }}
       version: ${{ steps.check.outputs.version }}
       digest: ${{ steps.check.outputs.digest }}
@@ -185,9 +57,11 @@ jobs:
       artifact: ${{ steps.check.outputs.artifact }}
     env:
       PROVIDER: ${{ needs.discover.outputs.provider }}
-      VERSION: ${{ needs.discover.outputs.version || needs.build.outputs.version }}
-      EXPECTED: ${{ needs.discover.outputs.digest || needs.build.outputs.digest }}
-      ARTIFACT: ${{ needs.discover.outputs.provider && format('unsigned-{0}', needs.discover.outputs.provider) || 'unsigned' }}
+      PATCH_VERSION: ${{ needs.discover.outputs.patch }}
+      TEST_ONLY: ${{ inputs.extras || (github.event_name == 'workflow_dispatch' && !inputs.automatic) }}
+      VERSION: ${{ needs.discover.outputs.version }}
+      EXPECTED: ${{ needs.discover.outputs.digest }}
+      ARTIFACT: ${{ format('unsigned-{0}', needs.discover.outputs.provider) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -197,7 +71,6 @@ jobs:
           name: ${{ env.ARTIFACT }}
           path: incoming
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: env.PROVIDER != ''
         with:
           name: candidate-base
           path: stock
@@ -210,15 +83,10 @@ jobs:
           [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ && "$VERSION" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
           cp incoming/aligned.apk .
           echo "$EXPECTED  aligned.apk" | sha256sum -c
-          if [[ -n "$PROVIDER" ]]; then
-            cp stock/base.apk .
-            export TOOLS="$ANDROID_HOME/build-tools/37.0.0"
-            python3 .github/updates/qualify.py
-          else
-            [[ "$VERSION" == "$SUPPORTED" ]]
-            echo 'ready=true' >> "$GITHUB_OUTPUT"
-          fi
-          echo "provider=${PROVIDER:-kasimeka}" >> "$GITHUB_OUTPUT"
+          cp stock/base.apk .
+          export TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          python3 .github/updates/qualify.py
+          echo "provider=$PROVIDER" >> "$GITHUB_OUTPUT"
           echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "digest=$EXPECTED" >> "$GITHUB_OUTPUT"
@@ -329,7 +197,7 @@ jobs:
 
   release:
     needs: [prepare, sign, android17, provenance]
-    if: always() && !cancelled() && needs.sign.result == 'success' && needs.sign.outputs.signed == 'true' && !inputs.extras && needs.android17.result == 'success' && needs.provenance.result == 'success'
+    if: always() && !cancelled() && needs.sign.result == 'success' && needs.sign.outputs.signed == 'true' && !inputs.extras && (github.event_name != 'workflow_dispatch' || inputs.automatic) && needs.android17.result == 'success' && needs.provenance.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -338,7 +206,8 @@ jobs:
     env:
       PROVIDER: ${{ needs.prepare.outputs.provider }}
       PREVIOUS: ${{ needs.prepare.outputs.previous }}
-      TAG: v${{ needs.prepare.outputs.version }}-r2
+      TAG: ${{ needs.prepare.outputs.tag }}
+      PATCH_VERSION: ${{ needs.prepare.outputs.patch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

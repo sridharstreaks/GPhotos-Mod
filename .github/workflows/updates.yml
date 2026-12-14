@@ -9,6 +9,10 @@ on:
         type: boolean
         default: false
     outputs:
+      changes:
+        value: ${{ jobs.health.outputs.changes }}
+      patch:
+        value: ${{ jobs.decision.outputs.patch }}
       version:
         value: ${{ jobs.versions.outputs.candidate }}
       provider:
@@ -89,13 +93,35 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  candidate:
+  plan:
     needs: [versions, health]
-    if: ${{ !cancelled() && needs.versions.outputs.candidate != '' }}
+    if: needs.versions.outputs.candidate != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      kazexor: ${{ steps.plan.outputs.kazexor }}
+      devanced: ${{ steps.plan.outputs.devanced }}
+      kasimeka: ${{ steps.plan.outputs.kasimeka }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGES: ${{ inputs.preview && '[]' || needs.health.outputs.changes }}
+          PHOTOS: ${{ needs.versions.outputs.candidate }}
+          MODE: plan
+        run: python3 .github/updates/promotion.py
+
+  candidate:
+    needs: [versions, health, plan]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.versions.outputs.candidate != '' }}
     strategy:
       fail-fast: false
       matrix:
-        provider: ${{ fromJSON(inputs.preview && needs.health.outputs.changes || '[{"provider":"kazexor"},{"provider":"kasimeka"},{"provider":"devanced"}]') }}
+        provider: ${{ fromJSON(inputs.preview && needs.health.outputs.changes || needs.plan.outputs.matrix) }}
     env:
       PROVIDER: ${{ matrix.provider.provider }}
       EXTRAS: ${{ inputs.extras }}
@@ -207,13 +233,17 @@ jobs:
       digest: ${{ needs.candidate.outputs.devanced }}
 
   decision:
-    needs: [versions, candidate, kazexor, kasimeka, devanced]
-    if: ${{ !cancelled() && needs.versions.outputs.candidate != '' }}
+    needs: [versions, plan, candidate, kazexor, kasimeka, devanced]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.versions.outputs.candidate != '' }}
     runs-on: ubuntu-24.04
     outputs:
+      patch: ${{ steps.pick.outputs.patch }}
       provider: ${{ steps.pick.outputs.provider }}
       digest: ${{ steps.pick.outputs.digest }}
     env:
+      KAZEXOR_VERSION: ${{ needs.plan.outputs.kazexor }}
+      KASIMEKA_VERSION: ${{ needs.plan.outputs.kasimeka }}
+      DEVANCED_VERSION: ${{ needs.plan.outputs.devanced }}
       KAZEXOR: ${{ needs.kazexor.result == 'success' && needs.candidate.outputs.kazexor || '' }}
       KASIMEKA: ${{ needs.kasimeka.result == 'success' && needs.candidate.outputs.kasimeka || '' }}
       DEVANCED: ${{ needs.devanced.result == 'success' && needs.candidate.outputs.devanced || '' }}
@@ -223,6 +253,8 @@ jobs:
           for provider in KAZEXOR KASIMEKA DEVANCED; do
             if [[ "${!provider}" =~ ^[a-f0-9]{64}$ ]]; then
               echo "Preferred compatible provider: $provider" >> "$GITHUB_STEP_SUMMARY"
+              key="${provider}_VERSION"
+              echo "patch=${!key}" >> "$GITHUB_OUTPUT"
               echo "provider=${provider,,}" >> "$GITHUB_OUTPUT"
               echo "digest=${!provider}" >> "$GITHUB_OUTPUT"
               exit 0

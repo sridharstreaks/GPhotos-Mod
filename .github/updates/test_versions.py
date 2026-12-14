@@ -35,7 +35,7 @@ class Versions(unittest.TestCase):
     @patch('builtins.print')
     @patch('check.release', return_value='99.0.0')
     @patch('check.photos')
-    def test_only_new_photos_trigger(self, photos, release, output):
+    def test_also_check_current_for_patch_updates(self, photos, release, output):
         import os
         from tempfile import TemporaryDirectory
         with TemporaryDirectory() as folder:
@@ -43,7 +43,8 @@ class Versions(unittest.TestCase):
             os.environ['GITHUB_OUTPUT'] = str(path)
             photos.return_value = check.pins()['Google Photos']
             self.assertEqual(check.main(), 0)
-            self.assertFalse(path.exists())
+            self.assertEqual(path.read_text(), 'candidate=' + photos.return_value + '\n')
+            path.unlink()
             photos.return_value = '99.0.0.123'
             self.assertEqual(check.main(), 0)
             self.assertEqual(path.read_text(), 'candidate=99.0.0.123\n')
@@ -51,9 +52,10 @@ class Versions(unittest.TestCase):
     def test_candidate_boundaries(self):
         trial = (check.ROOT / 'workflows/updates.yml').read_text()
         production = (check.ROOT / 'workflows/build_and_patch.yml').read_text()
-        for line in production.splitlines():
-            if 'morphe-desktop/releases/download/' in line or '  cli.jar' in line:
-                self.assertIn(line, trial)
+        self.assertIn('morphe-desktop/releases/download/', trial)
+        self.assertNotIn('source-check.yml\n  build:', production)
+        self.assertNotIn('direct_apk_url', production)
+        self.assertNotIn('8.3.0.', production)
         for forbidden in ('secrets.', 'sign-release.sh', ': write', 'apk-signing', 'recovery.py'):
             self.assertNotIn(forbidden, trial)
         self.assertIn('api: [35, 36, 37]', (check.ROOT / 'workflows/provider-device.yml').read_text())
