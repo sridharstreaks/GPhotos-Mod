@@ -8,18 +8,29 @@
 
 An unofficial Android build of Google Photos that installs alongside the original app. A distinct launcher icon and name make it easy to tell the two apart.
 
-[Latest release](https://github.com/sridharstreaks/GPhotos-Mod/releases/latest) · [Verify your download](SECURITY.md#before-installing) · [Build results](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml)
+## Download and install
 
-## Install or update
+**[Download streaks-gphotos](https://github.com/sridharstreaks/GPhotos-Mod/releases/latest)** · **[Download MicroG-RE from Morphe](https://github.com/MorpheApp/MicroG-RE/releases/latest)**
 
-1. For sign-in, install the [standard ReVanced GmsCore APK](https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-signed.apk) if you do not already have the compatible package `app.revanced.android.gms`.
-2. Open [Latest release](https://github.com/sridharstreaks/GPhotos-Mod/releases/latest) and expand **Assets**. Download the `streaks-gphotos-…apk` file and [verify the download](SECURITY.md#before-installing). Keep Play Protect enabled.
-3. Install the APK and look for the blue and teal **streaks-gphotos** icon. The app uses `app.morphe.android.apps.photos`. Stock Google Photos can stay installed. Another modified app with the same package ID may conflict.
-4. For an update, install over your existing project release. If Android rejects it, check the package, signing certificate and version before removing anything. Uninstalling can erase app data.
+1. **Set up sign-in.** If sign-in already works, keep your current GmsCore. For a fresh install, open Morphe’s **Assets** and choose the universal `microg-<version>.apk` if unsure. The [standard ReVanced GmsCore APK](https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-signed.apk) is the alternative used in our emulator tests. Install **only one**. Both use `app.revanced.android.gms`. Android may reject a switch between builds signed by different publishers.
+2. **Install streaks-gphotos.** Open the [latest release](https://github.com/sridharstreaks/GPhotos-Mod/releases/latest), expand **Assets** and choose `streaks-gphotos-v…apk`. Skip the source archives. [Verify the APK](SECURITY.md#before-installing), keep Play Protect enabled and install it. Open the blue and teal **streaks-gphotos** icon.
+3. **Check backup.** Sign in with a noncritical account and try one disposable photo. Check it from another device, download it again and verify storage usage. Keep a separate copy of important originals.
 
-**Before trusting a backup**, try a disposable photo with a noncritical account. Check the uploaded file from a second device, download it again and verify storage usage. Keep a separate copy of important originals.
+**Updating?** Install the latest project APK over your existing copy. If Android rejects it, check the package, certificate and version before uninstalling anything. Removing an app can erase its data.
+
+[Features](#features) · [Morphe Control Hub](#where-is-the-morphe-control-hub) · [Build comparison](#build-comparison) · [Weekly workflow](#weekly-workflow) · [Credits](#credits)
 
 ## Features
+
+- **Side-by-side installation.** Keep Google Photos installed. This app uses its own icon, name and package ID (`app.morphe.android.apps.photos`). Other modified builds with the same ID may conflict.
+- **Google account sign-in.** A separate GmsCore app provides account services. Morphe Manager is unnecessary for the prebuilt APK.
+- **Backup device profile.** The selected patch changes the device profile Photos sees. **Google controls storage eligibility. Unlimited backup is not guaranteed.** Google may change its policies or restrict modified clients.
+
+### Where is the Morphe Control Hub?
+
+[Akash Sriram’s archived patch suite](https://github.com/Akash-Sriram/morphe-google-photos) added the Hub to Photos Settings through a separate **Morphe settings** patch. Our [8.4-r2 release](https://github.com/sridharstreaks/GPhotos-Mod/releases/tag/v8.4.0.1038368332-r2) uses KazeXor for sign-in, side-by-side installation and the backup profile. It has no equivalent Hub. Use Photos settings for backup preferences. Installing MicroG-RE or enabling extras does not restore Akash’s menu.
+
+## Build comparison
 
 | Feature | Standard release | Optional extras |
 | --- | --- | --- |
@@ -29,13 +40,15 @@ An unofficial Android build of Google Photos that installs alongside the origina
 | AMOLED dark theme and timeline folder filters | No | Yes |
 | Storage cleanup tools (provider dependent) | No | Yes |
 
-The backup patch changes the device profile reported to Photos. The profile depends on the selected provider. **Google controls storage eligibility.** The patch cannot guarantee unlimited storage. Account policies and eligibility may change.
+The public download is the **standard release**. Extras are a separate build for testing.
 
-Both builds share one package and signing identity. Both use the same current Photos selection and replace each other when installed. Extras are opt-in. In [Weekly streaks-gphotos](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml), maintainers can run **extras** with **trial** off and download the **signed-extras** artifact. It never replaces the public release.
+Both builds use the same Photos selection, package and signing identity. Installing one replaces the other. In [Weekly streaks-gphotos](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml), maintainers can run **extras** with **trial** off and download the **signed-extras** artifact. It never replaces the public release.
 
 KazeXor offers duplicate and large-video cleanup. Kasimeka offers a different storage toolkit with offloading when supported. De-Vanced has no extras profile. Cleanup can remove files. Keep an independent backup and test only with disposable copies.
 
-## Security and compatibility
+## Advanced guide
+
+### Security and compatibility
 
 | Check | What the project verifies |
 | --- | --- |
@@ -57,9 +70,9 @@ This build uses a project signing certificate. Google and Morphe do not publish 
 | Comparison with the Google-signed APK | No added platform permissions or exported components. All 40 native libraries matched. |
 | Real sign-in, uploads, storage quota and restore | Untested |
 
-## Updates and patch sources
+### Weekly workflow
 
-The [weekly build](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml) starts Sundays at 06:47 IST. It checks the newest standalone Photos APK against pinned community patches with [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop). A provider must apply every required patch and pass the device checks. An incompatible build leaves the previous release available. A weekly check does not guarantee a new release or install anything on your phone.
+At 02:07 IST on Sundays, [patch previews](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/preview.yml) evaluate new upstream releases without release signing. The [weekly build](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml) starts Sundays at 06:47 IST. It checks the newest standalone Photos APK against pinned community patches with [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop). A provider must apply every required patch and pass the device checks. An incompatible build leaves the previous release available. A weekly check does not guarantee a new release or install anything on your phone.
 
 | Priority | Community source | Role |
 | --- | --- | --- |
@@ -67,7 +80,20 @@ The [weekly build](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflo
 | 2 | [Kasimeka](https://github.com/kasimeka/morphe-patches) | Fallback with optional storage toolkit |
 | 3 | [De-Vanced by RookieEnough](https://github.com/RookieEnough/De-Vanced) | Lightweight alternative |
 
-[Patch previews](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/preview.yml) evaluate new upstream releases separately. Eligible KazeXor and De-Vanced updates can advance automatically after source, provenance and Android checks. The project keeps pinned versions for fallback. [Release policy](docs/maintainers.md#reviewing-updates) explains the gates. Install updates from [GitHub Releases](https://github.com/sridharstreaks/GPhotos-Mod/releases).
+Eligible KazeXor and De-Vanced updates can advance automatically after source, provenance and Android checks. The project keeps pinned versions for fallback. [Release policy](docs/maintainers.md#reviewing-updates) explains the gates. Install updates from [GitHub Releases](https://github.com/sridharstreaks/GPhotos-Mod/releases).
+
+[Source verification](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/review.yml) rebuilds pinned KazeXor and De-Vanced bundles monthly and after relevant changes. Automatic patch upgrades require a successful preview for the same repository commit, provider, patch version, bundle digest and Photos version. Major version changes and changes to build tooling need manual review. Matching a published bundle to source cannot prove that the code is safe.
+
+## Credits
+
+Thanks to the people who made this project possible.
+
+- [Akash Sriram](https://github.com/Akash-Sriram) for [GooglePhotos-Patched](https://github.com/Akash-Sriram/GooglePhotos-Patched) and [Morphe Google Photos](https://github.com/Akash-Sriram/morphe-google-photos), the starting point and reference for this project.
+- [k4z3x0r](https://github.com/k4z3x0r/kazexor-patches), [kasimeka](https://github.com/kasimeka/morphe-patches) and [RookieEnough](https://github.com/RookieEnough/De-Vanced) for their community patch collections.
+- [Morphe](https://github.com/MorpheApp) for [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop) and [MicroG-RE](https://github.com/MorpheApp/MicroG-RE), and the [microG](https://github.com/microg/GmsCore) and [ReVanced](https://github.com/ReVanced/GmsCore) teams for account services.
+- [APKMirror](https://www.apkmirror.com/apk/google-inc/photos/) for hosting the Google-signed Photos packages used as build inputs.
+
+Maintained by [sridharstreaks](https://github.com/sridharstreaks). OpenAI Codex assisted with workflow development, testing and documentation. Credits do not imply endorsement.
 
 ## Community
 
