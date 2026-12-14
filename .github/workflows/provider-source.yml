@@ -45,10 +45,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           for attempt in 1 2 3; do
-            if bash gradlew --no-daemon :patches:buildAndroid > "$RUNNER_TEMP/gradle.log" 2>&1; then
+            if bash gradlew --info --no-daemon :patches:buildAndroid > "$RUNNER_TEMP/gradle.log" 2>&1; then
               tail -5 "$RUNNER_TEMP/gradle.log"
               exit 0
             fi
+            grep -Ei "Failed to get resource|Could not (GET|HEAD)|Resource missing.*morphe.*pom|HTTP.*(401|403|429)" "$RUNNER_TEMP/gradle.log" | sed -E "s/[?].+//" | tail -10 || true
             tail -35 "$RUNNER_TEMP/gradle.log"
             if ! grep -Eiq "not found|could not resolve|could not get|timed out|could not download" "$RUNNER_TEMP/gradle.log"; then exit 1; fi
             sleep "$((attempt * 12))"

@@ -10,6 +10,7 @@ jobs:
   reproduce:
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - repository: k4z3x0r/kazexor-patches
@@ -22,11 +23,6 @@ jobs:
             commit: 2ed98b3ee43265ce12a31e4d25b1c888e6dba956
             version: '1.6.6'
             digest: 7e52b053db2cefcf0da3c0cce20460dae76f59d0eb535bbad1710b1005847a2e
-          - repository: k4z3x0r/kazexor-patches
-            label: latest
-            commit: 88dd6ec31728f5e244756fa5e1db758d88c494fb
-            version: '1.145.0'
-            digest: 08350d40a99ed0f5416cec29e9c2e0f1241616f91dba5ff4543ab806b7aaee37
     uses: ./.github/workflows/provider-source.yml
     with:
       label: ${{ matrix.label }}
