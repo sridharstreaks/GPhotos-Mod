@@ -46,7 +46,7 @@ jobs:
       version: ${{ needs.resolve.outputs.version }}
       digest: ${{ needs.resolve.outputs.digest }}
   qualified:
-    name: ${{ needs.resolve.outputs.proof }}
+    name: ${{ needs.resolve.outputs.proof || 'No eligible change' }}
     needs: [resolve, source]
     if: github.ref == 'refs/heads/main' && needs.source.outputs.verified != '' && needs.source.outputs.verified == needs.resolve.outputs.digest
     runs-on: ubuntu-24.04

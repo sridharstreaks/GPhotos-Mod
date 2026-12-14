@@ -4,7 +4,7 @@ on:
     - cron: '17 1 * * 0'
   push:
     branches: [main]
-    paths: ['.github/workflows/build_and_patch.yml', '.github/workflows/source-check.yml', '.github/security/**', '.github/updates/**', '.github/workflows/updates.yml', '.github/workflows/provider-device.yml', '.github/scripts/**', '.github/icons/**', 'requirements.txt', 'signing-setup.html']
+    paths: ['.github/workflows/build_and_patch.yml', '.github/security/**', '.github/updates/**', '.github/workflows/updates.yml', '.github/workflows/provider-device.yml', '.github/scripts/**', '.github/icons/**', 'requirements.txt', 'signing-setup.html']
   workflow_dispatch:
     inputs:
       automatic:

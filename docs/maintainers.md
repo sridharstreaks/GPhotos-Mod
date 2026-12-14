@@ -4,13 +4,22 @@ For installation and verification see [Security and recovery](../SECURITY.md). E
 
 ## Reviewing updates
 
-The [production workflow](../.github/workflows/build_and_patch.yml) calls [provider discovery](../.github/workflows/updates.yml) on Sundays and on qualifying main changes. The fixed 8.3 input is the legacy baseline. Newer standalone Photos releases are tested without forcing compatibility. The catalog counts distinct visible major/minor versions newer than Latest and warns above two. The count excludes unseen releases.
+[Weekly streaks-gphotos](../.github/workflows/build_and_patch.yml) uses the same current Photos candidates for normal builds, signing tests and optional extras. The automatic release runs Sundays at 06:47 IST and on qualifying main changes. The project also retains historical releases for recovery.
 
-1. Review each provider's patch log, Android checks and GmsCore registration. A skipped or partially applied patch cannot qualify. The first provider to pass in priority order is selected. A failed job or a missing attestation can hold publication. A failed release leaves the previous download available.
-2. [Preview](../.github/workflows/preview.yml) checks for new patch bundles every Sunday at 02:07 IST. It uses a separate run without release secrets. Compare source changes, verify provenance and inspect runtime behavior before updating [provider pins](../.github/updates/providers.json). A successful preview never changes a pin. Review GmsCore and Desktop separately. Update Desktop in both workflows and GmsCore in the emulator script and dependency monitor.
-3. The normal automatic path rechecks stock and candidate files on a fresh runner. It checks version names and Android version codes against the currently published signed app, then tests the actual signed upgrade on Android 17. Existing versions are left alone. Do not uninstall to work around an upgrade failure.
-4. To test without publishing, run **Check upstream versions**. Run **Weekly streaks-gphotos** with **automatic** off to exercise the legacy source rebuild. The legacy **trial** forces compatibility for diagnostics only. The **extras** option produces a separate 8.3 artifact. To update this legacy build, review the exact source, compare archive differences and change the APK hash, cache key and version together.
-5. For a signing migration, use the legacy build with **automatic** disabled to generate a signed artifact even if the latest version has already shipped. Compare the certificate before removing the repository secret. Never use a new key for an existing installation.
+| Manual selection | Result |
+| --- | --- |
+| Automatic on, extras and trial off | Publish an eligible new release after qualification |
+| All three off | Sign the current candidate for verification without publishing |
+| Extras on, trial off | Sign compatible extras as a separate artifact only |
+| Trial on | Test without release signing or publication, including when extras is selected |
+
+[Preview](../.github/workflows/preview.yml) runs Sundays at 02:07 IST without signing credentials. It evaluates stable upstream changes and selects the highest-priority compatible candidate. Automatic promotion currently covers KazeXor and De-Vanced. Kasimeka, GmsCore, Desktop, major version changes, unrelated histories, build tooling and unrecognized paths require review. A preview can reject an incompatible release while production keeps the working pins.
+
+1. Verify the release digest, upstream release workflow attestation, requested patches, manifest and library comparisons, GmsCore registration and Android 15–17 launches.
+2. Resolve the release tag to a commit, check ancestry and changed paths, then rebuild that commit on an isolated runner. Compare archive entries on a fresh runner. Any unexplained difference stops eligibility.
+3. A successful main preview records a GitHub job name binding the provider, version, digest and Photos version. Production checks GitHub job metadata for the same repository and commit. It never downloads preview executables for signing. Missing evidence leaves the [pins](../.github/updates/providers.json) in use. Updating the repository invalidates old preview evidence. Run Preview again if needed.
+4. Production fetches and verifies the selected bundle again, repeats compatibility and device checks and compares the result with the previous release. A higher patch version from the same provider can produce another revision on the same Photos version. The signed Android 17 upgrade test and GitHub provenance are required before publishing. A downgrade or unsupported update leaves the existing release available.
+5. For a permanent baseline change, review the diff and update the provider commit, version and SHA-256 together. Pin changes still go through a pull request. Review GmsCore in the emulator script and dependency monitor, and Desktop in updates.yml. The catalog warns when it sees more than two newer minor versions. Discovery can miss releases.
 
 ## Signing options for independent builds
 

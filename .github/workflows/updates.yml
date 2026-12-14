@@ -241,6 +241,7 @@ jobs:
       provider: ${{ steps.pick.outputs.provider }}
       digest: ${{ steps.pick.outputs.digest }}
     env:
+      PREVIEW: ${{ inputs.preview }}
       KAZEXOR_VERSION: ${{ needs.plan.outputs.kazexor }}
       KASIMEKA_VERSION: ${{ needs.plan.outputs.kasimeka }}
       DEVANCED_VERSION: ${{ needs.plan.outputs.devanced }}
@@ -260,5 +261,9 @@ jobs:
               exit 0
             fi
           done
+          if [[ "$PREVIEW" == true ]]; then
+            echo "::warning::No changed provider qualified. Keeping the existing reviewed versions."
+            exit 0
+          fi
           echo "::error::No compatible provider. Keeping the previous release."
           exit 1
