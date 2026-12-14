@@ -18,6 +18,23 @@ OPTIONS = {
 }
 
 
+EXTRAS = {
+    'kazexor': ['AMOLED pure black dark theme', 'Custom Photos timeline folder filter',
+                'Storage hygiene, duplicate & heavy-video cleaner'],
+    'kasimeka': ['AMOLED dark theme', 'Timeline folder filter', 'Storage toolkit'],
+}
+
+
+def options(name):
+    result = OPTIONS[name].copy()
+    if os.environ.get('EXTRAS') == 'true':
+        if name not in EXTRAS:
+            raise ValueError('Provider does not supply all optional features')
+        for feature in EXTRAS[name]:
+            result.extend(['-e', feature])
+    return result
+
+
 def fetch(name):
     record = PROVIDERS[name].copy()
     if preview := os.environ.get('PREVIEW_VERSION'):
@@ -34,8 +51,8 @@ def fetch(name):
 def check_applied(name, log):
     applied = {line.split('INFO: Applied: ', 1)[1].strip() for line in log.splitlines()
                if 'INFO: Applied: ' in line}
-    options = OPTIONS[name]
-    required = {options[i+1] for i, flag in enumerate(options) if flag == '-e'}
+    flags = options(name)
+    required = {flags[i+1] for i, flag in enumerate(flags) if flag == '-e'}
     if required - applied:
         raise ValueError(f'Missing required patches: {sorted(required - applied)}')
 
@@ -62,7 +79,7 @@ if __name__ == '__main__':
     if sys.argv[2] != 'patch':
         raise ValueError('Unknown command')
     run = subprocess.run(['java', '-Xmx5g', '-jar', 'cli.jar', 'patch', '-p', 'provider.mpp',
-                    '--exclusive', *OPTIONS[name], '--unsigned', '-o', 'patched.apk', 'base.apk'], stdout=subprocess.PIPE,
+                    '--exclusive', *options(name), '--unsigned', '-o', 'patched.apk', 'base.apk'], stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT, text=True)
     print(run.stdout)
     run.check_returncode()

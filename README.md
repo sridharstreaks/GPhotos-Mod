@@ -21,17 +21,19 @@ An unofficial Android build of Google Photos that installs alongside the origina
 
 ## Features
 
-| Feature | Standard release | Optional 8.3 extras |
+| Feature | Standard release | Optional extras |
 | --- | --- | --- |
 | Separate app identity and custom icon | Yes | Yes |
 | GmsCore sign-in support | Yes | Yes |
 | Backup device profile | Yes | Yes |
 | AMOLED dark theme and timeline folder filters | No | Yes |
-| Storage toolkit with duplicate detection and offloading | No | Yes |
+| Storage cleanup tools (provider dependent) | No | Yes |
 
 The backup patch changes the device profile reported to Photos. The profile depends on the selected provider. **Google controls storage eligibility.** The patch cannot guarantee unlimited storage. Account policies and eligibility may change.
 
-Both builds share one package and signing identity. The manual extras build uses the older Kasimeka base. Android may block installation over a newer release. Its storage toolkit can move files and send originals to the trash.
+Both builds share one package and signing identity. Both use the same current Photos selection and replace each other when installed. Extras are opt-in. In [Weekly streaks-gphotos](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml), maintainers can run **extras** with **trial** off and download the **signed-extras** artifact. It never replaces the public release.
+
+KazeXor offers duplicate and large-video cleanup. Kasimeka offers a different storage toolkit with offloading when supported. De-Vanced has no extras profile. Cleanup can remove files. Keep an independent backup and test only with disposable copies.
 
 ## Security and compatibility
 
@@ -62,10 +64,10 @@ The [weekly build](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflo
 | Priority | Community source | Role |
 | --- | --- | --- |
 | 1 | [KazeXor by k4z3x0r](https://github.com/k4z3x0r/kazexor-patches) | Preferred provider |
-| 2 | [Kasimeka](https://github.com/kasimeka/morphe-patches) | Fallback and legacy extras |
+| 2 | [Kasimeka](https://github.com/kasimeka/morphe-patches) | Fallback with optional storage toolkit |
 | 3 | [De-Vanced by RookieEnough](https://github.com/RookieEnough/De-Vanced) | Lightweight alternative |
 
-[Patch previews](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/preview.yml) evaluate new upstream releases separately. The signed build uses reviewed version pins. Install updates from [GitHub Releases](https://github.com/sridharstreaks/GPhotos-Mod/releases).
+[Patch previews](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/preview.yml) evaluate new upstream releases separately. Eligible KazeXor and De-Vanced updates can advance automatically after source, provenance and Android checks. The project keeps pinned versions for fallback. [Release policy](docs/maintainers.md#reviewing-updates) explains the gates. Install updates from [GitHub Releases](https://github.com/sridharstreaks/GPhotos-Mod/releases).
 
 ## Community
 

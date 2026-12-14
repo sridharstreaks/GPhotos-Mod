@@ -1,0 +1,38 @@
+name: Provider reproduction tests
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 1 * *'
+  push:
+    branches: [main]
+    paths: ['.github/updates/providers.json', '.github/workflows/review.yml', '.github/workflows/provider-source.yml', '.github/security/reproduce.py']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  pins:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.read.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          matrix=$(jq -c '[to_entries[] | select(.key=="kazexor" or .key=="devanced") | {label:.key,repository:.value.repo,commit:.value.commit,version:.value.version,digest:.value.sha256}]' .github/updates/providers.json)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+  reproduce:
+    needs: pins
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.pins.outputs.matrix) }}
+    uses: ./.github/workflows/provider-source.yml
+    with:
+      label: ${{ matrix.label }}
+      repository: ${{ matrix.repository }}
+      commit: ${{ matrix.commit }}
+      version: ${{ matrix.version }}
+      digest: ${{ matrix.digest }}

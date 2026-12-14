@@ -44,7 +44,7 @@ This restriction applies to jobs using the environment. Other workflows on main 
 1. In **apk-signing → Environment secrets**, select **Add environment secret** or **Add secret**.
 2. Enter `STREAKS_SIGNING_KEY` as the name. Paste the **original saved value** into the secret field. Choose **Add secret** and clear the clipboard. Do not put it in Variables. GitHub cannot display the old value for copying. If you cannot locate your backup, stop here and keep the repository secret.
 3. Confirm the name appears under **Environment secrets** for `apk-signing`. Keep the repository copy for the first test. GitHub gives a same-named environment secret priority in jobs using that environment.
-4. Open [Actions → Weekly streaks-gphotos](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml). Click **Run workflow**, choose `main`, turn **automatic**, **extras** and **trial** off, and leave **direct_apk_url** empty. Click **Run workflow**. This exercises the pinned legacy build even when there is no new release. Its existing 8.3 tag should be left alone. Do not install the older test artifact.
+4. Open [Actions → Weekly streaks-gphotos](https://github.com/sridharstreaks/GPhotos-Mod/actions/workflows/build_and_patch.yml). Click **Run workflow**, choose `main`, turn **automatic**, **extras** and **trial** off. Click **Run workflow**. This signs a test build for the current Photos version without publishing it. You do not need to install the artifact.
 5. Open the new run. Check that **sign** and **android17** both passed, and that the **signed** artifact exists. A green run with skipped signing is insufficient. Download the signed artifact and open `SIGNER.txt`. Compare the certificate SHA-256 digest with the value below. The APK checksum is a different value.
 
 ```text
@@ -56,7 +56,7 @@ e59c7e9172ac0d4eeac9275f325c244d5384d68918d165a049f43467ceafb267
 
 ### If something goes wrong
 
-- **The first test fails or signing is skipped.** Leave the repository copy in place. Check the exact environment name, branch rule, key name and backed-up value. A failed legacy APK download does not verify the key.
+- **The first test fails or signing is skipped.** Leave the repository copy in place. Check the exact environment name, branch rule, key name and backed-up value. A failed APK download does not verify the key.
 - **The second test fails.** Restore the original backed-up value in the environment. Keep the current release in place while investigating. Never edit the pinned public fingerprint to silence an error.
 - **A pull request still requires approval.** Check all active rulesets and classic branch protection. A second rule requiring one approval still applies.
 - **The signing job waits for approval.** Check the environment's required reviewers and wait timer. Choose whether to keep manual approval or return to unattended signing.

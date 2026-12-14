@@ -12,13 +12,16 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from download_apk import DEFAULT_VARIANT_URL, HEADERS, select, visit
 
 
+TESTED = '8.4.0.1038368332'
+
+
 def pins():
-    build = (ROOT / 'workflows/build_and_patch.yml').read_text()
-    source = (ROOT / 'workflows/source-check.yml').read_text()
+    build = (ROOT / 'workflows/updates.yml').read_text()
+    source = json.loads((ROOT / 'updates/providers.json').read_text())
     return {
-        'Community patches': re.search(r'kasimeka/morphe-patches/releases/download/v([\d.]+)/', source)[1],
+        'Community patches': source['kasimeka']['version'],
         'Morphe Desktop': re.search(r'MorpheApp/morphe-desktop/releases/download/v([\d.]+)/', build)[1],
-        'Google Photos': re.search(r"SUPPORTED: '([\d.]+)'", build)[1],
+        'Google Photos': TESTED,
     }
 
 
@@ -87,7 +90,7 @@ def fallback():
     # The tested floor can be reused if discovery is unavailable. Still check
     # Google certificates, version code, all provider pins and all device gates.
     live = release('sridharstreaks/GPhotos-Mod').split('-r')[0]
-    tested = '8.4.0.1038368332'
+    tested = TESTED
     if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){3}', live):
         raise ValueError('Invalid published version')
     return max((live, tested), key=lambda v: tuple(map(int, v.split('.'))))
@@ -114,10 +117,10 @@ def main():
                 status = 'Review'
                 print('::warning::Photos discovery unavailable. Using last tested version. Latest is unknown.')
                 lines.append('| Photos catalog | — | Unknown | Retry next run |')
+            if name == 'Google Photos' and 'GITHUB_OUTPUT' in os.environ:
+                with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                    output.write(f'candidate={version}\n')
             if status == 'Review':
-                if name == 'Google Photos' and 'GITHUB_OUTPUT' in os.environ:
-                    with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-                        output.write(f'candidate={version}\n')
                 print(f'::warning::{name} {version} available for compatibility review')
         except Exception as exc:
             failed = True

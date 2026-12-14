@@ -56,3 +56,17 @@ class SecurityChecks(unittest.TestCase):
              self.assertRaises(ValueError):
             recovery.publish('v9.0.0.0')
         restore.assert_called_once_with(self.pin)
+
+
+class Reproduction(unittest.TestCase):
+    def test_no_code_exception(self):
+        from reproduce import check
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [Path(tmp)/str(i) for i in range(3)]
+            for i, file in enumerate(files):
+                with ZipFile(file, 'w') as z:
+                    z.writestr('classes.dex', b'changed' if i == 2 else b'original')
+                    z.writestr('META-INF/MANIFEST.MF', f'Timestamp: {1000000000000+i}\n')
+            check(files[0],files[1])
+            with self.assertRaises(ValueError):
+                check(files[0],files[2])

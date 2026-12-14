@@ -66,8 +66,11 @@ def publish(tag):
     provider = os.environ.get('PROVIDER', 'kasimeka')
     sources = json.loads(Path('.github/updates/providers.json').read_text())
     selected = sources[provider]
+    patch_version = os.environ.get('PATCH_VERSION', selected['version'])
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', patch_version):
+        raise ValueError('Unexpected patch version')
     notes = (f"Unofficial standalone package. Requires ReVanced GmsCore. "
-             f"Patch source: https://github.com/{selected['repo']} v{selected['version']}. "
+             f"Patch source: https://github.com/{selected['repo']} v{patch_version}. "
              "See README for verification and limitations.")
     subprocess.run(['gh', 'release', 'create', tag, *wanted.keys(), '--target', os.environ['GITHUB_SHA'],
                     '--latest=false', '--title', 'streaks-gphotos ' + tag,
