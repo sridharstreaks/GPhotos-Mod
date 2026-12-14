@@ -24,16 +24,35 @@ permissions:
   contents: read
 jobs:
   rebuild:
+    if: github.repository == 'sridharstreaks/GPhotos-Mod' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       packages: read
     steps:
+      - name: Bind the approved repository and exact stable tag before checkout
+        id: origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ inputs.repository }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          case "$REPO" in
+            k4z3x0r/kazexor-patches|RookieEnough/De-Vanced) ;;
+            *) exit 1 ;;
+          esac
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          verified=$(gh api "repos/$REPO/commits/v$VERSION" --jq .sha)
+          [[ "$verified" == "$COMMIT" ]]
+          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
+          echo "commit=$verified" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.commit }}
+          repository: ${{ steps.origin.outputs.repo }}
+          ref: ${{ steps.origin.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
