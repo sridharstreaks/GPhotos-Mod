@@ -2,6 +2,9 @@ name: Check upstream versions
 on:
   workflow_call:
     inputs:
+      extras:
+        type: boolean
+        default: false
       preview:
         type: boolean
         default: false
@@ -95,6 +98,7 @@ jobs:
         provider: ${{ fromJSON(inputs.preview && needs.health.outputs.changes || '[{"provider":"kazexor"},{"provider":"kasimeka"},{"provider":"devanced"}]') }}
     env:
       PROVIDER: ${{ matrix.provider.provider }}
+      EXTRAS: ${{ inputs.extras }}
       PREVIEW_VERSION: ${{ matrix.provider.version }}
       PREVIEW_DIGEST: ${{ matrix.provider.digest }}
     runs-on: ubuntu-24.04

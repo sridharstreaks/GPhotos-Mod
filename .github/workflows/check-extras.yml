@@ -1,0 +1,14 @@
+name: Validate current Photos extras
+on:
+  push:
+    branches: [automation/current-photos]
+    paths: ['.github/workflows/check-extras.yml']
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+jobs:
+  check:
+    uses: ./.github/workflows/updates.yml
+    with:
+      extras: true
